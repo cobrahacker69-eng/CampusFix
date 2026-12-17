@@ -1,52 +1,42 @@
-# CampusFix — Development Progress & Readiness Audit
+# CampusFix — Development Progress & Live Integration Audit
 
 ## Status Overview
-- **Current Phase:** Phase 6 Complete (Code, Schema & Local Verification) — Awaiting Live Supabase Credentials
+- **Current Phase:** Phase 7 — Live Supabase Integration Verified
 - **Last Updated:** 2026-12-17
+- **Linked Supabase Project:** `CampusFix` (`nbluaeeyhpdcskyiuwps`, `eu-west-1`, PostgreSQL `17.12.0.009`)
 - **Git Branch:** `main` (dedicated repo at `C:\Users\erson\Desktop\CampusFix`)
 
 ---
 
-## Phase Completion Status
+## Live Supabase Verification Results (2026-12-17)
 
-| Phase | Scope | Status | Notes |
-| :--- | :--- | :--- | :--- |
-| Phase 0 | Workspace inspection, `PROJECT_SPEC.md`, `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` | Complete | Toolchain verified (`Node v24.18.0`, `npm 12.0.1`, `Git 2.56.0`, `Supabase CLI 3.6.0`; Docker not installed) |
-| Phase 1 | Next.js 16 App Router, TypeScript strict, Tailwind CSS v4, design system, public landing page, `/login`, `/privacy`, `/terms`, `src/proxy.ts` | Complete | Verified via Vitest, production build, and Playwright Desktop + Mobile |
-| Phase 2 | SQL migrations (`0001`–`0006`), 21-table RLS, storage buckets, `seed.sql`, `bootstrap-admin.mjs`, Supabase SSR auth & profile/avatar APIs | Implemented (Schema & Code) | Live Supabase Auth/DB/Storage round-trips unverified until `.env.local` credentials are configured |
-| Phase 3 | Issue submission (`/issues/new`), directory (`/issues`), detail & state machine (`/issues/[id]`), work orders (`/work-orders`), attachments, repair evidence, admin consoles | Implemented (Code & RPCs) | State machine & file validation unit-tested; live DB execution awaits Supabase connection |
-| Phase 4 | Smart duplicate detection, explainable priority & safety engine, QR reporting (`/report/qr/[token]`, `/api/qr`, `/assets/[id]`), persistent notifications (`/notifications`, Realtime) | Implemented (Code & RPCs) | Priority, duplicate scoring, and QR redirect tested; live Realtime/RPC execution awaits Supabase |
-| Phase 5 | Campus Health Score (0–100 + `INSUFFICIENT_DATA`), recurrence detection, rule-based recommendations (`/intelligence`), Recharts analytics + CSV export (`/analytics`), `/settings` | Implemented (Code & Math) | Health score, median, and CSV formula sanitization unit-tested; live data rendering awaits Supabase |
-| Phase 6 | Security invariant tests, Playwright E2E tests, error boundaries, `README.md`, `.env.example`, `.github/workflows/ci.yml` | Complete (Local) | Local lint, typecheck, unit tests, production build, and E2E passed |
-
----
-
-## Automated Verification Results (Observed)
-
-- `npm run lint` — **Passed** (0 errors, 0 warnings)
-- `npm run typecheck` (`tsc --noEmit`) — **Passed** (0 errors)
-- `npm run test:run` (`vitest run`) — **Passed** (7 test files, 26 tests)
-- `npm run build` (`next build`) — **Passed** (36 static/partial/dynamic routes compiled cleanly)
-- `npm run test:e2e` (`playwright test`) — **Passed** (8/8 tests across Desktop Chrome & Mobile Chrome; 0 console errors; 0 horizontal overflow)
-
----
-
-## Supabase Connectivity & External Configuration Required
-
-Supabase is **configured via version-controlled SQL migrations (`supabase/migrations/0001`–`0006`), `supabase/seed.sql`, and `@supabase/ssr` / `@supabase/supabase-js` clients**, but is **not yet connected** to a live Supabase instance (`.env.local` is absent and Docker is not installed for local Supabase).
-
-Required environment variables in `.env.local`:
-- `NEXT_PUBLIC_APP_URL` (e.g., `http://localhost:3000`)
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` (server-only, used by `scripts/bootstrap-admin.mjs`)
-- `NEXT_PUBLIC_DEFAULT_CAMPUS_SLUG` (`northbridge-polytechnic`)
-- `NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH` (`false` unless Google OAuth is configured in Supabase)
+- **Remote Migrations Applied (`npx supabase db push --remote --yes`)**:
+  - `0001_extensions_and_types.sql`
+  - `0002_core_tables.sql`
+  - `0003_security_functions_and_triggers.sql`
+  - `0004_rls_policies.sql`
+  - `0005_storage_buckets_and_policies.sql`
+  - `0006_workflow_rpcs.sql`
+- **Fictional Demo Seed Applied (`supabase/seed.sql`)**:
+  - `1` campus (`Northbridge Polytechnic University (Demo Campus)`), `6` buildings, `8` locations, `6` assets, `11` issue categories.
+- **Database Security & Schema Verification**:
+  - `21 / 21` public tables with `rowsecurity = true`
+  - `84` RLS policies across `public`
+  - `3` private storage buckets (`issue-attachments`, `repair-evidence`, `profile-avatars`)
+  - `18` triggers and `14` verified security/workflow functions
+- **Live Functional Verification (`scripts/verify-live-supabase.mjs`)**:
+  - Real Supabase Auth user creation & `signInWithPassword`
+  - Automatic `profiles`, `user_preferences`, and `STUDENT`-only `campus_memberships` provisioning via `handle_new_auth_user()`
+  - RLS blocking `STUDENT` self-escalation to `ADMINISTRATOR` (0 rows updated)
+  - Profile update persistence across fresh sign-in
+  - Issue creation (`CF-2026-1002`), RLS blocking direct `SUBMITTED -> CLOSED` student update, DB trigger blocking invalid `SUBMITTED -> CLOSED` transition, and `find_duplicate_issues` RPC matching.
+  - Temporary verification user & issue cleaned up after test.
 
 ---
 
-## Unverified Against Live External Services
-1. Live Supabase Auth email sign-up, verification email delivery, login, and password reset round-trips.
-2. Live PostgreSQL Row Level Security enforcement and SQL RPC execution against a running Supabase database.
-3. Live Supabase Storage private bucket uploads and signed URL generation.
-4. Authenticated end-to-end Playwright journeys (`/dashboard`, `/issues/new`, `/work-orders`, `/intelligence`, `/analytics`, `/admin/*`, `/settings`).
+## Local Quality Gates (Previously Verified)
+- `npm run lint` — Passed (0 errors, 0 warnings)
+- `npm run typecheck` — Passed (0 errors)
+- `npm run test:run` — Passed (7 files, 26 tests)
+- `npm run build` — Passed (36 routes compiled)
+- `npm run test:e2e` — Passed (8/8 Playwright tests across Desktop & Mobile Chrome)

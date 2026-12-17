@@ -8,9 +8,15 @@ import { getPublicEnv } from "@/lib/env";
  */
 export function createSupabaseAdminClient() {
   const { supabaseUrl } = getPublicEnv();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const serviceRoleKey =
+    process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
-  if (!supabaseUrl || !serviceRoleKey || serviceRoleKey.includes("your-supabase-service-role-key")) {
+  if (
+    !supabaseUrl ||
+    !serviceRoleKey ||
+    serviceRoleKey.includes("your-supabase-service-role-key") ||
+    serviceRoleKey.includes("your-supabase-secret-key")
+  ) {
     return null;
   }
 
