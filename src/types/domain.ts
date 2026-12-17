@@ -74,6 +74,16 @@ export interface UserPreferences {
   notify_overdue: boolean;
 }
 
+export interface NotificationSummary {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  link_url: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
 export interface SessionContext {
   user: {
     id: string;
@@ -86,6 +96,8 @@ export interface SessionContext {
   role: UserRole;
   preferences: UserPreferences;
   avatarUrl: string | null;
+  initialNotifications: NotificationSummary[];
+  initialUnreadCount: number;
 }
 
 export interface Building {

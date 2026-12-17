@@ -47,6 +47,25 @@ export function AuthPanel({
   const [serverError, setServerError] = React.useState<string | null>(reasonMessage);
   const [serverSuccess, setServerSuccess] = React.useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = React.useState(false);
+  const [unconfirmedEmail, setUnconfirmedEmail] = React.useState<string | null>(null);
+  const [resendingEmail, setResendingEmail] = React.useState(false);
+
+  const friendlyAuthError = (rawMessage: string): string => {
+    const lower = rawMessage.toLowerCase();
+    if (lower.includes("invalid login credentials")) {
+      return "Incorrect email address or password. Please verify your credentials and try again.";
+    }
+    if (lower.includes("email not confirmed")) {
+      return "Your email address has not been verified yet. Check your inbox or resend the verification link below.";
+    }
+    if (lower.includes("user already registered")) {
+      return "An account with this email address already exists. Sign in or reset your password instead.";
+    }
+    if (lower.includes("rate limit")) {
+      return "Too many authentication attempts. Please wait a moment before trying again.";
+    }
+    return rawMessage;
+  };
 
   const { appUrl, enableGoogleOAuth, isSupabaseConfigured } = getPublicEnv();
   const redirectTarget = sanitizeNextPath(nextPath, "/dashboard");
@@ -85,10 +104,11 @@ export function AuthPanel({
   const handleSignIn = async (values: SignInInput) => {
     setServerError(null);
     setServerSuccess(null);
+    setUnconfirmedEmail(null);
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       setServerError(
-        "Supabase authentication is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY."
+        "Supabase authentication is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY."
       );
       return;
     }
@@ -99,13 +119,40 @@ export function AuthPanel({
     });
 
     if (error) {
-      setServerError(error.message);
+      if (error.message.toLowerCase().includes("email not confirmed")) {
+        setUnconfirmedEmail(values.email);
+      }
+      setServerError(friendlyAuthError(error.message));
       return;
     }
 
     toast.success("Signed in successfully");
     router.push(redirectTarget);
     router.refresh();
+  };
+
+  const handleResendConfirmation = async () => {
+    if (!unconfirmedEmail) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setResendingEmail(true);
+    try {
+      const callbackUrl = new URL("/auth/callback", window.location.origin || appUrl);
+      callbackUrl.searchParams.set("next", redirectTarget);
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: unconfirmedEmail,
+        options: { emailRedirectTo: callbackUrl.toString() },
+      });
+      if (error) {
+        setServerError(friendlyAuthError(error.message));
+      } else {
+        setServerError(null);
+        setServerSuccess(`Verification email resent to ${unconfirmedEmail}. Check your inbox.`);
+      }
+    } finally {
+      setResendingEmail(false);
+    }
   };
 
   const handleSignUp = async (values: SignUpInput) => {
@@ -261,10 +308,22 @@ export function AuthPanel({
       {serverError && (
         <div
           role="alert"
-          className="mb-4 flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200"
+          className="mb-4 space-y-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-          <span>{serverError}</span>
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+            <span>{serverError}</span>
+          </div>
+          {unconfirmedEmail && (
+            <button
+              type="button"
+              disabled={resendingEmail}
+              onClick={handleResendConfirmation}
+              className="ml-6 text-xs font-medium text-emerald-400 hover:underline cursor-pointer"
+            >
+              {resendingEmail ? "Resending verification email…" : "Resend confirmation email"}
+            </button>
+          )}
         </div>
       )}
 

@@ -96,4 +96,16 @@ describe("security & authorization invariants", () => {
       expect(rlsSql).toContain(`ALTER TABLE public.${t} ENABLE ROW LEVEL SECURITY;`);
     }
   });
+
+  it("guards authenticated session reads with connection() and React cache() to prevent Next.js Date.now() prerender errors", () => {
+    const sessionSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/lib/auth/session.ts"),
+      "utf8"
+    );
+    expect(sessionSrc).toContain("await connection()");
+    expect(sessionSrc).toContain("cache(async");
+
+    const proxySrc = fs.readFileSync(path.join(process.cwd(), "src/proxy.ts"), "utf8");
+    expect(proxySrc).toContain("getClaims()");
+  });
 });

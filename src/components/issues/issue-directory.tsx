@@ -35,10 +35,18 @@ interface DirectoryIssueRow {
 
 export function IssueDirectory({
   initialQuery,
+  initialStatus = "",
+  initialPriority = "",
+  initialBuildingId = "",
+  initialScope = "all",
   buildings,
   categories,
 }: {
   initialQuery: string;
+  initialStatus?: string;
+  initialPriority?: string;
+  initialBuildingId?: string;
+  initialScope?: "all" | "mine";
   buildings: Building[];
   categories: IssueCategory[];
 }) {
@@ -49,10 +57,10 @@ export function IssueDirectory({
   const [loading, setLoading] = React.useState(true);
 
   const [q, setQ] = React.useState(initialQuery);
-  const [scope, setScope] = React.useState<"all" | "mine">("all");
-  const [status, setStatus] = React.useState("");
-  const [priority, setPriority] = React.useState("");
-  const [buildingId, setBuildingId] = React.useState("");
+  const [scope, setScope] = React.useState<"all" | "mine">(initialScope);
+  const [status, setStatus] = React.useState(initialStatus);
+  const [priority, setPriority] = React.useState(initialPriority);
+  const [buildingId, setBuildingId] = React.useState(initialBuildingId);
   const [categoryId, setCategoryId] = React.useState("");
 
   const queryKey = React.useMemo(() => {

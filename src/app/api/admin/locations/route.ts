@@ -111,3 +111,102 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ error: "Unsupported resource kind" }, { status: 400 });
 }
+
+const patchBuildingSchema = z.object({
+  kind: z.literal("building"),
+  id: z.string().uuid(),
+  name: z.string().trim().min(2).max(120),
+  buildingType: z.enum(["ACADEMIC", "LABORATORY", "HOSTEL", "ADMIN", "UTILITY", "COMMON"]),
+  isActive: z.boolean(),
+});
+
+const patchLocationSchema = z.object({
+  kind: z.literal("location"),
+  id: z.string().uuid(),
+  name: z.string().trim().min(2).max(120),
+  floorLabel: z.string().trim().min(1).max(40),
+  isPrivateResidential: z.boolean(),
+  criticality: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
+  isActive: z.boolean(),
+});
+
+const patchAssetSchema = z.object({
+  kind: z.literal("asset"),
+  id: z.string().uuid(),
+  name: z.string().trim().min(2).max(120),
+  modelInfo: z.string().trim().max(120).optional().nullable(),
+  criticality: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
+  status: z.enum(["OPERATIONAL", "NEEDS_REPAIR", "UNDER_MAINTENANCE", "DECOMMISSIONED"]),
+});
+
+export async function PATCH(request: Request) {
+  const ctx = await getSessionContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (ctx.role !== "ADMINISTRATOR") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
+
+  const body = await request.json().catch(() => null);
+
+  if (body?.kind === "building") {
+    const parsed = patchBuildingSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid building update" }, { status: 400 });
+    const { data, error } = await supabase
+      .from("buildings")
+      .update({
+        name: parsed.data.name,
+        building_type: parsed.data.buildingType,
+        is_active: parsed.data.isActive,
+      })
+      .eq("id", parsed.data.id)
+      .eq("campus_id", ctx.campus.id)
+      .select("*")
+      .single();
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ building: data });
+  }
+
+  if (body?.kind === "location") {
+    const parsed = patchLocationSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid location update" }, { status: 400 });
+    const { data, error } = await supabase
+      .from("locations")
+      .update({
+        name: parsed.data.name,
+        floor_label: parsed.data.floorLabel,
+        is_private_residential: parsed.data.isPrivateResidential,
+        criticality: parsed.data.criticality,
+        is_active: parsed.data.isActive,
+      })
+      .eq("id", parsed.data.id)
+      .eq("campus_id", ctx.campus.id)
+      .select("*")
+      .single();
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ location: data });
+  }
+
+  if (body?.kind === "asset") {
+    const parsed = patchAssetSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid asset update" }, { status: 400 });
+    const { data, error } = await supabase
+      .from("assets")
+      .update({
+        name: parsed.data.name,
+        model_info: parsed.data.modelInfo || null,
+        criticality: parsed.data.criticality,
+        status: parsed.data.status,
+      })
+      .eq("id", parsed.data.id)
+      .eq("campus_id", ctx.campus.id)
+      .select("*")
+      .single();
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ asset: data });
+  }
+
+  return NextResponse.json({ error: "Unsupported resource kind" }, { status: 400 });
+}

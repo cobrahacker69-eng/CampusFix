@@ -1,4 +1,6 @@
 import "server-only";
+import { cache } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -10,7 +12,11 @@ import type {
   UserRole,
 } from "@/types/domain";
 
-export async function getSessionContext(): Promise<SessionContext | null> {
+export const getSessionContext = cache(async (): Promise<SessionContext | null> => {
+  // Ensure Next.js 16 Cache Components treats authenticated session reads as request-time
+  // before Supabase GoTrueClient accesses Date.now() internally.
+  await connection();
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return null;
@@ -25,7 +31,13 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     return null;
   }
 
-  const [{ data: profile }, { data: memberships }, { data: prefs }] = await Promise.all([
+  const [
+    { data: profile },
+    { data: memberships },
+    { data: prefs },
+    { data: notifRows },
+    { count: unreadCount },
+  ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase
       .from("campus_memberships")
@@ -34,6 +46,17 @@ export async function getSessionContext(): Promise<SessionContext | null> {
       .eq("is_active", true)
       .order("created_at", { ascending: true }),
     supabase.from("user_preferences").select("*").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("notifications")
+      .select("id, type, title, body, link_url, is_read, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(8),
+    supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("is_read", false),
   ]);
 
   if (!profile || !memberships || memberships.length === 0) {
@@ -75,8 +98,10 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     role: activeMembership.role,
     preferences: (prefs as UserPreferences) ?? defaultPrefs,
     avatarUrl,
+    initialNotifications: (notifRows ?? []) as SessionContext["initialNotifications"],
+    initialUnreadCount: unreadCount ?? 0,
   };
-}
+});
 
 export async function requireSessionContext(
   allowedRoles?: UserRole[],

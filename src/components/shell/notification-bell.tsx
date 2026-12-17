@@ -16,10 +16,18 @@ export interface NotificationItem {
   created_at: string;
 }
 
-export function NotificationBell({ userId }: { userId: string }) {
+export function NotificationBell({
+  userId,
+  initialItems = [],
+  initialUnreadCount = 0,
+}: {
+  userId: string;
+  initialItems?: NotificationItem[];
+  initialUnreadCount?: number;
+}) {
   const [open, setOpen] = React.useState(false);
-  const [items, setItems] = React.useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = React.useState(0);
+  const [items, setItems] = React.useState<NotificationItem[]>(initialItems);
+  const [unreadCount, setUnreadCount] = React.useState(initialUnreadCount);
   const [loading, setLoading] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
@@ -39,21 +47,6 @@ export function NotificationBell({ userId }: { userId: string }) {
       setLoading(false);
     }
   }, [fetchNotifications]);
-
-  React.useEffect(() => {
-    let active = true;
-    fetch("/api/notifications?limit=8", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        setItems(data.notifications ?? []);
-        setUnreadCount(data.unreadCount ?? 0);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Supabase Realtime subscription with graceful polling fallback
   React.useEffect(() => {

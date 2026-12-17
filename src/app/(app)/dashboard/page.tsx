@@ -10,6 +10,7 @@ import {
   FilePlus2,
   Megaphone,
   ShieldAlert,
+  Users,
   Wrench,
 } from "lucide-react";
 import { requireSessionContext } from "@/lib/auth/session";
@@ -24,17 +25,19 @@ function StatCard({
   title,
   value,
   subtitle,
+  href,
   icon: Icon,
   accentClass = "text-emerald-500",
 }: {
   title: string;
   value: string | number;
   subtitle: string;
+  href?: string;
   icon: React.ComponentType<{ className?: string }>;
   accentClass?: string;
 }) {
-  return (
-    <Card>
+  const card = (
+    <Card className={href ? "transition-colors hover:border-emerald-500/50" : undefined}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-xs font-medium text-muted-foreground">{title}</CardTitle>
         <Icon className={`h-4 w-4 ${accentClass}`} />
@@ -45,6 +48,8 @@ function StatCard({
       </CardContent>
     </Card>
   );
+
+  return href ? <Link href={href}>{card}</Link> : card;
 }
 
 async function DashboardContent() {
@@ -65,7 +70,10 @@ async function DashboardContent() {
   }
 
   const now = new Date();
-  const [{ data: announcements }, { data: allIssues }] = await Promise.all([
+  const isAdmin = session.role === "ADMINISTRATOR";
+  const isTech = session.role === "TECHNICIAN";
+
+  const [{ data: announcements }, { data: allIssues }, buildingsRes, techWoRes] = await Promise.all([
     supabase
       .from("announcements")
       .select("id, title, body, severity, published_at")
@@ -76,11 +84,28 @@ async function DashboardContent() {
     supabase
       .from("issues")
       .select(
-        "id, reference_code, title, status, priority, reporter_id, asset_id, building_id, sla_due_at, created_at, resolved_at, closed_at, closure_type, buildings(name)"
+        "id, reference_code, title, status, priority, reporter_id, asset_id, building_id, sla_due_at, created_at, resolved_at, closed_at, closure_type, buildings(id, code, name)"
       )
       .eq("campus_id", session.campus.id)
       .order("created_at", { ascending: false })
-      .limit(200),
+      .limit(250),
+    isAdmin
+      ? supabase
+          .from("buildings")
+          .select("id, code, name")
+          .eq("campus_id", session.campus.id)
+          .eq("is_active", true)
+          .order("code")
+      : Promise.resolve({ data: [] }),
+    isTech || isAdmin
+      ? supabase
+          .from("work_orders")
+          .select("id, status, issue_id, created_at, issues(id, reference_code, title, priority, status, sla_due_at)")
+          .eq("campus_id", session.campus.id)
+          .eq("technician_id", session.user.id)
+          .order("created_at", { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [] }),
   ]);
 
   const issues = (allIssues ?? []) as unknown as Array<{
@@ -97,13 +122,10 @@ async function DashboardContent() {
     resolved_at: string | null;
     closed_at: string | null;
     closure_type: string | null;
-    buildings?: { name: string } | null;
+    buildings?: { id: string; code: string; name: string } | null;
   }>;
 
-  const isClosedLike = (s: IssueStatus) => s === "CLOSED" || s === "REJECTED" || s === "DUPLICATE";
-
-  // Technician-specific dataset
-  let workOrders: Array<{
+  const workOrders = (techWoRes.data ?? []) as unknown as Array<{
     id: string;
     status: string;
     issue_id: string;
@@ -116,20 +138,11 @@ async function DashboardContent() {
       status: IssueStatus;
       sla_due_at: string | null;
     } | null;
-  }> = [];
+  }>;
 
-  if (session.role === "TECHNICIAN" || session.role === "ADMINISTRATOR") {
-    const { data: woRows } = await supabase
-      .from("work_orders")
-      .select("id, status, issue_id, created_at, issues(id, reference_code, title, priority, status, sla_due_at)")
-      .eq("campus_id", session.campus.id)
-      .eq("technician_id", session.user.id)
-      .order("created_at", { ascending: false })
-      .limit(100);
-    workOrders = (woRows ?? []) as unknown as typeof workOrders;
-  }
+  const isClosedLike = (s: IssueStatus) => s === "CLOSED" || s === "REJECTED" || s === "DUPLICATE";
 
-  // Personal metrics for Student / Faculty
+  // Personal metrics (Student / Faculty)
   const myIssues = issues.filter((i) => i.reporter_id === session.user.id);
   const myActive = myIssues.filter((i) => !isClosedLike(i.status));
   const myAwaitingVerification = myIssues.filter(
@@ -137,44 +150,33 @@ async function DashboardContent() {
   );
   const myResolved = myIssues.filter((i) => i.status === "CLOSED");
 
-  // Campus-wide metrics for Admin
+  // Campus-wide metrics (Admin)
   const openCampus = issues.filter((i) => !isClosedLike(i.status));
   const criticalOpen = openCampus.filter((i) => i.priority === "CRITICAL");
   const unassignedCampus = openCampus.filter(
     (i) => i.status === "SUBMITTED" || i.status === "UNDER_REVIEW" || i.status === "REOPENED"
   );
+  const inProgressCampus = openCampus.filter(
+    (i) => i.status === "ASSIGNED" || i.status === "IN_PROGRESS"
+  );
+  const awaitingVerifyCampus = openCampus.filter(
+    (i) => i.status === "RESOLVED_AWAITING_VERIFICATION"
+  );
   const overdueCampus = openCampus.filter(
     (i) => i.sla_due_at && new Date(i.sla_due_at) < now
   );
-  const closedWithOutcome = issues.filter((i) => i.status === "CLOSED");
-  const verifiedClosures = closedWithOutcome.filter(
-    (i) => i.closure_type === "VERIFIED_BY_REPORTER"
+  const verifiedClosures = issues.filter(
+    (i) => i.status === "CLOSED" && i.closure_type === "VERIFIED_BY_REPORTER"
   );
-  const verifiedRate =
-    closedWithOutcome.length > 0
-      ? `${Math.round((verifiedClosures.length / closedWithOutcome.length) * 100)}%`
-      : "No closed data";
 
-  const resolutionDurationsHrs = issues
-    .filter((i) => i.resolved_at)
-    .map(
-      (i) =>
-        (new Date(i.resolved_at!).getTime() - new Date(i.created_at).getTime()) /
-        (1000 * 60 * 60)
-    );
-  const avgResolution =
-    resolutionDurationsHrs.length > 0
-      ? `${(
-          resolutionDurationsHrs.reduce((a, b) => a + b, 0) / resolutionDurationsHrs.length
-        ).toFixed(1)}h`
-      : "N/A";
-
-  // Recurring asset failures count (>= 3 reports)
-  const assetCounts = new Map<string, number>();
-  for (const i of issues) {
-    if (i.asset_id) assetCounts.set(i.asset_id, (assetCounts.get(i.asset_id) ?? 0) + 1);
-  }
-  const recurringAssetsCount = Array.from(assetCounts.values()).filter((c) => c >= 3).length;
+  // Building health summary for Admin
+  const buildingHealth = ((buildingsRes.data ?? []) as Array<{ id: string; code: string; name: string }>).map(
+    (b) => {
+      const bOpen = openCampus.filter((i) => i.building_id === b.id);
+      const bCrit = bOpen.filter((i) => i.priority === "CRITICAL" || i.priority === "HIGH");
+      return { ...b, openCount: bOpen.length, highCritCount: bCrit.length };
+    }
+  );
 
   // Technician metrics
   const techPending = workOrders.filter((w) => w.status === "PENDING_ACCEPTANCE").length;
@@ -209,9 +211,9 @@ async function DashboardContent() {
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-500 transition-colors"
           >
             <FilePlus2 className="h-4 w-4" />
-            Report New Issue
+            Report an Issue
           </Link>
-          {session.role === "TECHNICIAN" && (
+          {isTech && (
             <Link
               href="/work-orders"
               className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-secondary"
@@ -220,115 +222,137 @@ async function DashboardContent() {
               My Work Orders
             </Link>
           )}
-          {session.role === "ADMINISTRATOR" && (
-            <Link
-              href="/admin/issues"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-secondary"
-            >
-              <ShieldAlert className="h-4 w-4" />
-              Triage Queue
-            </Link>
+          {isAdmin && (
+            <>
+              <Link
+                href="/admin/issues"
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-secondary"
+              >
+                <ShieldAlert className="h-4 w-4" />
+                Triage &amp; Dispatch
+              </Link>
+              <Link
+                href="/admin/staff"
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-secondary"
+              >
+                <Users className="h-4 w-4" />
+                Staff &amp; Roles
+              </Link>
+            </>
           )}
         </div>
       </div>
 
-      {/* Role-specific KPI grids */}
+      {/* Role-specific KPI grids (clickable -> filtered views) */}
       {(session.role === "STUDENT" || session.role === "FACULTY") && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            title="Total Personal Reports"
-            value={myIssues.length}
-            subtitle="All issues submitted by you"
-            icon={ClipboardCheck}
-          />
-          <StatCard
-            title="Active Issues"
+            title="My Active Reports"
             value={myActive.length}
-            subtitle="Currently open or in repair"
+            subtitle="Open or currently under repair"
+            href="/issues?scope=mine"
             icon={Clock}
             accentClass="text-amber-500"
           />
           <StatCard
-            title="Awaiting Your Verification"
+            title="Awaiting My Verification"
             value={myAwaitingVerification.length}
-            subtitle="Confirm repair or reopen"
+            subtitle="Confirm fixed or reopen with reason"
+            href="/issues?scope=mine&status=RESOLVED_AWAITING_VERIFICATION"
             icon={AlertTriangle}
             accentClass="text-sky-500"
           />
           <StatCard
-            title="Verified Resolved"
+            title="Recently Resolved"
             value={myResolved.length}
-            subtitle="Closed maintenance reports"
+            subtitle="Verified and closed reports"
+            href="/issues?scope=mine&status=CLOSED"
             icon={CheckCircle2}
+          />
+          <StatCard
+            title="Total Submitted"
+            value={myIssues.length}
+            subtitle="All reports you have logged"
+            href="/issues?scope=mine"
+            icon={ClipboardCheck}
           />
         </div>
       )}
 
-      {session.role === "TECHNICIAN" && (
+      {isTech && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <StatCard
             title="Assigned Work Orders"
             value={workOrders.filter((w) => w.status !== "REASSIGNED").length}
-            subtitle="Total assigned to you"
+            subtitle="Total active & historical tasks"
+            href="/work-orders"
             icon={Wrench}
           />
           <StatCard
-            title="Pending Acceptance"
+            title="Awaiting Acceptance"
             value={techPending}
-            subtitle="Awaiting technician acknowledgement"
+            subtitle="Review and accept new tasks"
+            href="/work-orders"
             icon={Clock}
             accentClass="text-amber-500"
           />
           <StatCard
-            title="In Progress"
+            title="Current Repairs"
             value={techInProgress}
-            subtitle="Accepted or active repairs"
+            subtitle="Accepted or in-progress work"
+            href="/work-orders"
             icon={ClipboardCheck}
             accentClass="text-sky-500"
           />
           <StatCard
             title="Overdue Tasks"
             value={techOverdue}
-            subtitle="Past SLA deadline"
+            subtitle="Past target service deadline"
+            href="/work-orders"
             icon={AlertTriangle}
             accentClass="text-red-500"
           />
           <StatCard
-            title="Completed Work"
+            title="Completed Repairs"
             value={techCompleted}
-            subtitle="Submitted for verification"
+            subtitle="Submitted for reporter verification"
+            href="/work-orders"
             icon={CheckCircle2}
           />
         </div>
       )}
 
-      {session.role === "ADMINISTRATOR" && (
+      {isAdmin && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            title="Total Campus Reports"
-            value={issues.length}
-            subtitle={`${openCampus.length} open · ${criticalOpen.length} critical`}
+            title="Open Campus Issues"
+            value={openCampus.length}
+            subtitle={`${criticalOpen.length} critical priority open`}
+            href={criticalOpen.length > 0 ? "/issues?priority=CRITICAL" : "/issues"}
             icon={Building2}
           />
           <StatCard
-            title="Unassigned & Overdue"
-            value={`${unassignedCampus.length} / ${overdueCampus.length}`}
-            subtitle="Unassigned queue / Past SLA"
-            icon={AlertTriangle}
+            title="Unassigned Reports"
+            value={unassignedCampus.length}
+            subtitle="Awaiting triage or technician dispatch"
+            href="/admin/issues"
+            icon={ShieldAlert}
             accentClass="text-amber-500"
           />
           <StatCard
-            title="Avg Resolution / Verified"
-            value={`${avgResolution} · ${verifiedRate}`}
-            subtitle="Measured turnaround & sign-off"
-            icon={CheckCircle2}
+            title="In Progress / Overdue"
+            value={`${inProgressCampus.length} / ${overdueCampus.length}`}
+            subtitle="Active repairs / past target SLA"
+            href="/admin/issues"
+            icon={AlertTriangle}
+            accentClass="text-red-500"
           />
           <StatCard
-            title="Recurring Asset Alerts"
-            value={recurringAssetsCount}
-            subtitle="Assets with >= 3 logged issues"
-            icon={ShieldAlert}
-            accentClass="text-red-500"
+            title="Verified Resolutions"
+            value={verifiedClosures.length}
+            subtitle={`${awaitingVerifyCampus.length} awaiting reporter sign-off`}
+            href="/issues?status=CLOSED"
+            icon={CheckCircle2}
           />
         </div>
       )}
@@ -339,28 +363,28 @@ async function DashboardContent() {
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle>
-                {session.role === "TECHNICIAN"
+                {isTech
                   ? "Assigned Repair Queue"
-                  : session.role === "ADMINISTRATOR"
-                    ? "Recent Campus Reports"
+                  : isAdmin
+                    ? "Actionable Campus Queue"
                     : "Your Recent Reports"}
               </CardTitle>
               <CardDescription>
-                Live database records scoped to your role and campus
+                Live records from {session.campus.name}
               </CardDescription>
             </div>
             <Link
-              href={session.role === "TECHNICIAN" ? "/work-orders" : "/issues"}
+              href={isTech ? "/work-orders" : "/issues"}
               className="inline-flex items-center gap-1 text-xs font-medium text-emerald-500 hover:underline"
             >
               View all <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </CardHeader>
           <CardContent>
-            {session.role === "TECHNICIAN" ? (
+            {isTech ? (
               workOrders.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">
-                  No work orders assigned yet.
+                  No work orders assigned yet. New tasks from campus administrators appear here.
                 </p>
               ) : (
                 <div className="space-y-2.5">
@@ -392,96 +416,128 @@ async function DashboardContent() {
                   ))}
                 </div>
               )
-            ) : (session.role === "ADMINISTRATOR" ? issues : myIssues).length === 0 ? (
+            ) : (isAdmin ? issues : myIssues).length === 0 ? (
               <div className="py-10 text-center">
                 <p className="text-sm text-muted-foreground">
-                  No maintenance issues submitted yet.
+                  No maintenance issues have been logged yet.
                 </p>
                 <Link
                   href="/issues/new"
                   className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-500 hover:underline"
                 >
-                  Submit your first report <ArrowRight className="h-3.5 w-3.5" />
+                  Report an issue <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             ) : (
               <div className="space-y-2.5">
-                {(session.role === "ADMINISTRATOR" ? issues : myIssues)
-                  .slice(0, 6)
-                  .map((issue) => (
-                    <Link
-                      key={issue.id}
-                      href={`/issues/${issue.id}`}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 hover:bg-secondary/50 transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs text-emerald-500">
-                            {issue.reference_code}
-                          </span>
-                          <span className="truncate text-sm font-medium">{issue.title}</span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {issue.buildings?.name ?? "Campus"} ·{" "}
-                          {new Date(issue.created_at).toLocaleDateString()}
-                        </p>
+                {(isAdmin ? issues : myIssues).slice(0, 6).map((issue) => (
+                  <Link
+                    key={issue.id}
+                    href={`/issues/${issue.id}`}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 hover:bg-secondary/50 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-emerald-500">
+                          {issue.reference_code}
+                        </span>
+                        <span className="truncate text-sm font-medium">{issue.title}</span>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Badge variant={PRIORITY_META[issue.priority].variant}>
-                          {PRIORITY_META[issue.priority].label}
-                        </Badge>
-                        <Badge variant={ISSUE_STATUS_META[issue.status].variant}>
-                          {ISSUE_STATUS_META[issue.status].label}
-                        </Badge>
-                      </div>
-                    </Link>
-                  ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Campus Announcements */}
-        <Card className="lg:col-span-4">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Megaphone className="h-4 w-4 text-emerald-500" />
-              Campus Announcements
-            </CardTitle>
-            <CardDescription>Official facilities &amp; maintenance notices</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {!announcements || announcements.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">
-                No active campus announcements.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {announcements.map((a) => (
-                  <div key={a.id} className="rounded-lg border border-border p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold">{a.title}</span>
-                      <Badge
-                        variant={
-                          a.severity === "URGENT"
-                            ? "danger"
-                            : a.severity === "ADVISORY"
-                              ? "warning"
-                              : "info"
-                        }
-                      >
-                        {a.severity}
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {issue.buildings?.name ?? "Campus"} ·{" "}
+                        {new Date(issue.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge variant={PRIORITY_META[issue.priority].variant}>
+                        {PRIORITY_META[issue.priority].label}
+                      </Badge>
+                      <Badge variant={ISSUE_STATUS_META[issue.status].variant}>
+                        {ISSUE_STATUS_META[issue.status].label}
                       </Badge>
                     </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                      {a.body}
-                    </p>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
           </CardContent>
         </Card>
+
+        {/* Right Column: Building Health (Admin) + Announcements */}
+        <div className="space-y-6 lg:col-span-4">
+          {isAdmin && buildingHealth.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Building2 className="h-4 w-4 text-emerald-500" />
+                  Building Health Indicators
+                </CardTitle>
+                <CardDescription>Click a building to inspect its issues</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {buildingHealth.map((b) => (
+                  <Link
+                    key={b.id}
+                    href={`/issues?buildingId=${b.id}`}
+                    className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-xs hover:bg-secondary/50"
+                  >
+                    <span className="truncate font-medium">
+                      <span className="font-mono text-emerald-500">{b.code}</span> · {b.name}
+                    </span>
+                    <Badge
+                      variant={
+                        b.highCritCount > 0 ? "danger" : b.openCount > 0 ? "warning" : "default"
+                      }
+                    >
+                      {b.openCount} open
+                    </Badge>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Megaphone className="h-4 w-4 text-emerald-500" />
+                Campus Announcements
+              </CardTitle>
+              <CardDescription>Official facilities &amp; maintenance notices</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {!announcements || announcements.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No active campus announcements.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {announcements.map((a) => (
+                    <div key={a.id} className="rounded-lg border border-border p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold">{a.title}</span>
+                        <Badge
+                          variant={
+                            a.severity === "URGENT"
+                              ? "danger"
+                              : a.severity === "ADVISORY"
+                                ? "warning"
+                                : "info"
+                          }
+                        >
+                          {a.severity}
+                        </Badge>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                        {a.body}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );
