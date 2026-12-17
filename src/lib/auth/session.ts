@@ -1,0 +1,93 @@
+import "server-only";
+import { redirect } from "next/navigation";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type {
+  Campus,
+  CampusMembership,
+  Profile,
+  SessionContext,
+  UserPreferences,
+  UserRole,
+} from "@/types/domain";
+
+export async function getSessionContext(): Promise<SessionContext | null> {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return null;
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return null;
+  }
+
+  const [{ data: profile }, { data: memberships }, { data: prefs }] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+    supabase
+      .from("campus_memberships")
+      .select("*, campus:campuses(*)")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .order("created_at", { ascending: true }),
+    supabase.from("user_preferences").select("*").eq("user_id", user.id).maybeSingle(),
+  ]);
+
+  if (!profile || !memberships || memberships.length === 0) {
+    return null;
+  }
+
+  const activeMembership = memberships[0] as CampusMembership & { campus: Campus };
+  if (!activeMembership.campus) {
+    return null;
+  }
+
+  let avatarUrl: string | null = null;
+  if (profile.avatar_path) {
+    const { data: signed } = await supabase.storage
+      .from("profile-avatars")
+      .createSignedUrl(profile.avatar_path, 3600);
+    avatarUrl = signed?.signedUrl ?? null;
+  }
+
+  const defaultPrefs: UserPreferences = {
+    user_id: user.id,
+    theme: "dark",
+    notify_status_changes: true,
+    notify_comments: true,
+    notify_assignments: true,
+    notify_announcements: true,
+    notify_overdue: true,
+  };
+
+  return {
+    user: {
+      id: user.id,
+      email: user.email ?? profile.email,
+      emailConfirmedAt: user.email_confirmed_at ?? null,
+    },
+    profile: profile as Profile,
+    membership: activeMembership,
+    campus: activeMembership.campus,
+    role: activeMembership.role,
+    preferences: (prefs as UserPreferences) ?? defaultPrefs,
+    avatarUrl,
+  };
+}
+
+export async function requireSessionContext(
+  allowedRoles?: UserRole[],
+  redirectToIfUnauth = "/login"
+): Promise<SessionContext> {
+  const ctx = await getSessionContext();
+  if (!ctx) {
+    redirect(redirectToIfUnauth);
+  }
+  if (allowedRoles && !allowedRoles.includes(ctx.role)) {
+    redirect("/dashboard?forbidden=1");
+  }
+  return ctx;
+}

@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { NextRequest } from "next/server";
+import { proxy } from "@/proxy";
+import { canRolePerformTransition } from "@/lib/issues/state-machine";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+
+describe("security & authorization invariants", () => {
+  it("redirects unauthenticated visitors away from protected routes and preserves safe QR redirect", async () => {
+    const req = new NextRequest(
+      "http://localhost:3000/report/qr/90000000-0000-4000-8000-000000000001"
+    );
+    const res = await proxy(req);
+    expect(res.status).toBe(307);
+    const loc = res.headers.get("location");
+    expect(loc).toContain("/login?next=%2Freport%2Fqr%2F90000000-0000-4000-8000-000000000001");
+  });
+
+  it("blocks unauthenticated access to /admin/staff and /dashboard", async () => {
+    for (const p of ["/dashboard", "/issues/new", "/work-orders", "/admin/staff", "/settings"]) {
+      const res = await proxy(new NextRequest(`http://localhost:3000${p}`));
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toContain("/login");
+    }
+  });
+
+  it("prevents students and unassigned technicians from performing privileged status transitions", () => {
+    expect(
+      canRolePerformTransition({
+        from: "SUBMITTED",
+        to: "REJECTED",
+        role: "STUDENT",
+        isReporter: true,
+        isAssignedTech: false,
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      canRolePerformTransition({
+        from: "ASSIGNED",
+        to: "RESOLVED_AWAITING_VERIFICATION",
+        role: "TECHNICIAN",
+        isReporter: false,
+        isAssignedTech: false,
+      }).allowed
+    ).toBe(false);
+  });
+
+  it("enforces sliding-window rate limits", () => {
+    const key = `test-limit-${Date.now()}`;
+    expect(checkRateLimit(key, 2, 60_000).allowed).toBe(true);
+    expect(checkRateLimit(key, 2, 60_000).allowed).toBe(true);
+    expect(checkRateLimit(key, 2, 60_000).allowed).toBe(false);
+  });
+
+  it("verifies database trigger strictly locks public signup to STUDENT role and blocks self-escalation", () => {
+    const sql = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0003_security_functions_and_triggers.sql"),
+      "utf8"
+    );
+    expect(sql).toContain("VALUES (v_campus_id, NEW.id, 'STUDENT', TRUE)");
+    expect(sql).toContain("prevent_membership_self_escalation");
+    expect(sql).toContain("validate_issue_status_transition");
+  });
+
+  it("verifies RLS is enabled on all 21 application tables", () => {
+    const rlsSql = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0004_rls_policies.sql"),
+      "utf8"
+    );
+    const tables = [
+      "campuses",
+      "departments",
+      "profiles",
+      "campus_memberships",
+      "buildings",
+      "locations",
+      "issue_categories",
+      "assets",
+      "issues",
+      "issue_attachments",
+      "issue_confirmations",
+      "issue_comments",
+      "work_orders",
+      "issue_status_history",
+      "repair_evidence",
+      "resolution_feedback",
+      "notifications",
+      "user_preferences",
+      "announcements",
+      "maintenance_rules",
+      "audit_logs",
+    ];
+    for (const t of tables) {
+      expect(rlsSql).toContain(`ALTER TABLE public.${t} ENABLE ROW LEVEL SECURITY;`);
+    }
+  });
+});

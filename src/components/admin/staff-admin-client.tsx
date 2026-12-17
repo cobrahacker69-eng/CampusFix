@@ -1,0 +1,122 @@
+"use client";
+
+import * as React from "react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select } from "@/components/ui/input";
+import type { UserRole } from "@/types/domain";
+
+export interface MemberRow {
+  id: string;
+  user_id: string;
+  role: UserRole;
+  is_active: boolean;
+  profiles: {
+    full_name: string;
+    email: string;
+    enrollment_or_employee_id: string | null;
+    academic_department: string | null;
+  } | null;
+}
+
+export function StaffAdminClient({
+  initialMembers,
+  currentUserId,
+}: {
+  initialMembers: MemberRow[];
+  currentUserId: string;
+}) {
+  const [members, setMembers] = React.useState(initialMembers);
+  const [savingId, setSavingId] = React.useState<string | null>(null);
+
+  const updateMembership = async (id: string, role: UserRole, isActive: boolean) => {
+    setSavingId(id);
+    try {
+      const res = await fetch("/api/admin/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ membershipId: id, role, isActive }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed updating member.");
+        return;
+      }
+      setMembers((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, role, is_active: isActive } : m))
+      );
+      toast.success("Member permissions updated and logged.");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Campus Staff &amp; Role Provisioning</h1>
+        <p className="text-sm text-muted-foreground">
+          Public registration assigns Student role only. Administrators provision Faculty,
+          Technicians, and additional Administrators here.
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Campus Members ({members.length})</CardTitle>
+          <CardDescription>All role changes are recorded in audit_logs.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {members.map((m) => (
+            <div
+              key={m.id}
+              className="flex flex-col gap-3 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold">
+                    {m.profiles?.full_name ?? "User"}
+                  </span>
+                  <Badge variant={m.is_active ? "default" : "danger"}>
+                    {m.is_active ? "Active" : "Suspended"}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {m.profiles?.email} · {m.profiles?.enrollment_or_employee_id ?? "No ID"} ·{" "}
+                  {m.profiles?.academic_department ?? "No Dept"}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={m.role}
+                  disabled={savingId === m.id}
+                  onChange={(e) =>
+                    void updateMembership(m.id, e.target.value as UserRole, m.is_active)
+                  }
+                  className="h-9 w-40 text-xs"
+                  aria-label={`Role for ${m.profiles?.full_name}`}
+                >
+                  <option value="STUDENT">STUDENT</option>
+                  <option value="FACULTY">FACULTY</option>
+                  <option value="TECHNICIAN">TECHNICIAN</option>
+                  <option value="ADMINISTRATOR">ADMINISTRATOR</option>
+                </Select>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={savingId === m.id || m.user_id === currentUserId}
+                  onClick={() => void updateMembership(m.id, m.role, !m.is_active)}
+                >
+                  {m.is_active ? "Deactivate" : "Reactivate"}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
