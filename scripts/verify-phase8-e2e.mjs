@@ -189,7 +189,7 @@ async function main() {
 
     // 4. Technician accepts, starts, uploads evidence, completes
     const tTech = await uiLogin(browser, tech.email, tech.password);
-    await tTech.page.getByRole("link", { name: "Work Orders" }).click();
+    await tTech.page.getByRole("link", { name: "Work Orders", exact: true }).click();
     await tTech.page.waitForURL(/\/work-orders/);
     await tTech.page.getByRole("button", { name: "Accept" }).first().click();
     await tTech.page.getByText("Work order updated (ACCEPT)").waitFor({ timeout: 15000 });
