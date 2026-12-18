@@ -35,8 +35,6 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
     { data: profile },
     { data: memberships },
     { data: prefs },
-    { data: notifRows },
-    { count: unreadCount },
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase
@@ -46,17 +44,6 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
       .eq("is_active", true)
       .order("created_at", { ascending: true }),
     supabase.from("user_preferences").select("*").eq("user_id", user.id).maybeSingle(),
-    supabase
-      .from("notifications")
-      .select("id, type, title, body, link_url, is_read, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(8),
-    supabase
-      .from("notifications")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("is_read", false),
   ]);
 
   if (!profile || !memberships || memberships.length === 0) {
@@ -76,13 +63,32 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
     return null;
   }
 
-  let avatarUrl: string | null = null;
-  if (profile.avatar_path) {
-    const { data: signed } = await supabase.storage
-      .from("profile-avatars")
-      .createSignedUrl(profile.avatar_path, 3600);
-    avatarUrl = signed?.signedUrl ?? null;
-  }
+  const [
+    { data: notifRows },
+    { count: unreadCount },
+    avatarResult,
+  ] = await Promise.all([
+    supabase
+      .from("notifications")
+      .select("id, type, title, body, link_url, is_read, created_at")
+      .eq("user_id", user.id)
+      .eq("campus_id", activeMembership.campus.id)
+      .order("created_at", { ascending: false })
+      .limit(8),
+    supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("campus_id", activeMembership.campus.id)
+      .eq("is_read", false),
+    profile.avatar_path
+      ? supabase.storage
+          .from("profile-avatars")
+          .createSignedUrl(profile.avatar_path, 3600)
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const avatarUrl: string | null = avatarResult?.data?.signedUrl ?? null;
 
   const defaultPrefs: UserPreferences = {
     user_id: user.id,

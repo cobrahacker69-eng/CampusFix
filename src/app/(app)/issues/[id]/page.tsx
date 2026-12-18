@@ -22,7 +22,7 @@ async function IssueDetailContent({ params, searchParams }: IssueDetailPageProps
       .select("user_id, role, profiles:user_id(id, full_name, email)")
       .eq("campus_id", session.campus.id)
       .eq("is_active", true)
-      .in("role", ["TECHNICIAN", "ADMINISTRATOR"]);
+      .eq("role", "TECHNICIAN");
 
     technicians = (staffRows ?? [])
       .map((r) => (r as unknown as { profiles?: { id: string; full_name: string; email: string } }).profiles)

@@ -33,6 +33,34 @@ export async function POST(
     );
   }
 
+  // Enforce active-campus ownership and strict TECHNICIAN role eligibility
+  const [{ data: issueRow }, { data: techMembership }] = await Promise.all([
+    supabase
+      .from("issues")
+      .select("id, campus_id")
+      .eq("id", id)
+      .eq("campus_id", ctx.campus.id)
+      .maybeSingle(),
+    supabase
+      .from("campus_memberships")
+      .select("id, role, is_active")
+      .eq("campus_id", ctx.campus.id)
+      .eq("user_id", parsed.data.technicianId)
+      .eq("role", "TECHNICIAN")
+      .eq("is_active", true)
+      .maybeSingle(),
+  ]);
+
+  if (!issueRow) {
+    return NextResponse.json({ error: "Issue not found in active campus." }, { status: 404 });
+  }
+  if (!techMembership) {
+    return NextResponse.json(
+      { error: "Selected assignee must be an active technician in this campus." },
+      { status: 400 }
+    );
+  }
+
   const { data, error } = await supabase.rpc("assign_work_order", {
     p_issue_id: id,
     p_technician_id: parsed.data.technicianId,

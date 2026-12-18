@@ -12,14 +12,19 @@ async function WorkOrdersContent() {
     return <p className="text-sm text-muted-foreground">Supabase is not configured.</p>;
   }
 
-  const { data } = await supabase
+  let query = supabase
     .from("work_orders")
     .select(
       "id, status, repair_notes, created_at, accepted_at, completed_at, issues(id, reference_code, title, priority, status, sla_due_at, floor_label, buildings(name), locations(room_code, name))"
     )
     .eq("campus_id", session.campus.id)
-    .eq("technician_id", session.user.id)
     .order("created_at", { ascending: false });
+
+  if (session.role !== "ADMINISTRATOR") {
+    query = query.eq("technician_id", session.user.id);
+  }
+
+  const { data } = await query;
 
   return <WorkOrdersClient initialOrders={(data ?? []) as unknown as WorkOrderRow[]} />;
 }

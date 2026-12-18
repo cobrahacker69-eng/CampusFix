@@ -65,6 +65,9 @@ async function makeUser(prefix, role, campusId, fullName) {
       .eq("user_id", data.user.id)
       .eq("campus_id", campusId);
   }
+  await admin
+    .from("user_preferences")
+    .upsert({ user_id: data.user.id, active_campus_id: campusId }, { onConflict: "user_id" });
   return { id: data.user.id, email, password, fullName };
 }
 
@@ -88,7 +91,11 @@ async function uiLogin(browser, email, password) {
 }
 
 async function main() {
-  const { data: campus } = await admin.from("campuses").select("id").limit(1).single();
+  const { data: campus } = await admin
+    .from("campuses")
+    .select("id")
+    .eq("slug", "northbridge-polytechnic")
+    .single();
   const [studentA, studentB, tech, adminUser] = await Promise.all([
     makeUser("p8-stua", "STUDENT", campus.id, "Student A Tester"),
     makeUser("p8-stub", "STUDENT", campus.id, "Student B Tester"),
