@@ -9,13 +9,32 @@ async function AnnouncementsAdminContent() {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return <p className="text-sm text-muted-foreground">Supabase not configured.</p>;
 
-  const { data } = await supabase
-    .from("announcements")
-    .select("*")
-    .eq("campus_id", session.campus.id)
-    .order("created_at", { ascending: false });
+  const [{ data }, { data: departments }, { data: members }] = await Promise.all([
+    supabase
+      .from("announcements")
+      .select("*")
+      .eq("campus_id", session.campus.id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("departments")
+      .select("id, code, name")
+      .eq("campus_id", session.campus.id)
+      .order("name"),
+    supabase
+      .from("campus_memberships")
+      .select("role, department_id")
+      .eq("campus_id", session.campus.id)
+      .eq("is_active", true),
+  ]);
 
-  return <AnnouncementsAdminClient initialRows={data ?? []} />;
+  return (
+    <AnnouncementsAdminClient
+      campusName={session.campus.name}
+      initialRows={data ?? []}
+      departments={(departments ?? []) as Array<{ id: string; code: string; name: string }>}
+      activeMembers={(members ?? []) as Array<{ role: string; department_id: string | null }>}
+    />
+  );
 }
 
 export default function AdminAnnouncementsPage() {

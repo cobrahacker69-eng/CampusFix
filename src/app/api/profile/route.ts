@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth/session";
-import { preferencesUpdateSchema, profileUpdateSchema } from "@/lib/validators/profile";
+import {
+  institutionalUpdateSchema,
+  preferencesUpdateSchema,
+  profileUpdateSchema,
+} from "@/lib/validators/profile";
 
 export async function GET() {
   const ctx = await getSessionContext();
@@ -58,6 +62,33 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     return NextResponse.json({ preferences: data });
+  }
+
+  if (body.kind === "institutional") {
+    const parsed = institutionalUpdateSchema.safeParse(body.data);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const { data: updated, error } = await supabase
+      .from("campus_memberships")
+      .update({
+        campus_identifier: parsed.data.campusIdentifier || null,
+        campus_department: parsed.data.campusDepartment || null,
+        campus_academic_year: parsed.data.campusAcademicYear || null,
+      })
+      .eq("campus_id", ctx.campus.id)
+      .eq("user_id", ctx.user.id)
+      .select("*")
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    return NextResponse.json({ membership: updated });
   }
 
   const parsed = profileUpdateSchema.safeParse(body.data ?? body);
