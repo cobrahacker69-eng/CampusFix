@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Clock,
   FilePlus2,
+  MapPin,
   Megaphone,
   ShieldAlert,
   Users,
@@ -212,6 +213,13 @@ async function DashboardContent() {
           >
             <FilePlus2 className="h-4 w-4" />
             Report an Issue
+          </Link>
+          <Link
+            href="/map"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-secondary"
+          >
+            <MapPin className="h-4 w-4 text-emerald-500" />
+            Campus Map
           </Link>
           {isTech && (
             <Link
@@ -470,9 +478,9 @@ async function DashboardContent() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Building2 className="h-4 w-4 text-emerald-500" />
-                  Building Health Indicators
+                  Building Maintenance Summary
                 </CardTitle>
-                <CardDescription>Click a building to inspect its issues</CardDescription>
+                <CardDescription>Open issue counts per building (click to filter)</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 {buildingHealth.map((b) => (

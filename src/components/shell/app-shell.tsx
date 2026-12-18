@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
+import { useCampusTheme } from "@/lib/theme/use-campus-theme";
 import {
   Activity,
   BarChart3,
@@ -15,6 +15,7 @@ import {
   FilePlus2,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Megaphone,
   Menu,
   Monitor,
@@ -54,6 +55,13 @@ const NAV_ITEMS: NavItem[] = [
     label: "Dashboard",
     href: "/dashboard",
     icon: LayoutDashboard,
+    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    section: "overview",
+  },
+  {
+    label: "Campus Map",
+    href: "/map",
+    icon: MapPin,
     roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
     section: "overview",
   },
@@ -145,7 +153,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
+  const { theme, cycleTheme } = useCampusTheme(session.user.id, session.preferences);
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -163,12 +171,6 @@ export function AppShell({
     () => true,
     () => false
   );
-
-  React.useEffect(() => {
-    if (session.preferences?.theme) {
-      setTheme(session.preferences.theme);
-    }
-  }, [session.preferences?.theme, setTheme]);
 
   React.useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -215,17 +217,22 @@ export function AppShell({
     router.refresh();
   };
 
-  const cycleTheme = async () => {
-    const nextTheme = theme === "dark" ? "light" : theme === "light" ? "system" : "dark";
-    setTheme(nextTheme);
-    await fetch("/api/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: "preferences",
-        data: { ...session.preferences, theme: nextTheme },
-      }),
-    }).catch(() => undefined);
+  const [switchingCampus, setSwitchingCampus] = React.useState(false);
+
+  const handleSwitchCampus = async (campusId: string) => {
+    setSwitchingCampus(true);
+    try {
+      const res = await fetch("/api/campus/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campusId }),
+      });
+      if (res.ok) {
+        router.refresh();
+      }
+    } finally {
+      setSwitchingCampus(false);
+    }
   };
 
   const initials = session.profile.full_name
@@ -311,9 +318,33 @@ export function AppShell({
 
         <div className="border-t border-border p-3">
           {!collapsed && (
-            <div className="mb-2 rounded-lg bg-secondary/70 p-2.5 text-xs">
-              <p className="truncate font-semibold text-foreground">{session.campus.name}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <div className="mb-2 space-y-2 rounded-lg bg-secondary/70 p-2.5 text-xs">
+              {session.memberships && session.memberships.length > 1 ? (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="campus-switcher"
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Active Campus
+                  </label>
+                  <select
+                    id="campus-switcher"
+                    value={session.campus.id}
+                    disabled={switchingCampus}
+                    onChange={(e) => void handleSwitchCampus(e.target.value)}
+                    className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground"
+                  >
+                    {session.memberships.map((m) => (
+                      <option key={m.campus_id} value={m.campus_id}>
+                        {m.campus.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <p className="truncate font-semibold text-foreground">{session.campus.name}</p>
+              )}
+              <p className="text-[11px] text-muted-foreground">
                 Role: <span className="font-medium text-emerald-500">{session.role}</span>
               </p>
             </div>
@@ -559,7 +590,17 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          {session.campus.is_prototype && (
+            <div className="no-print mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 text-xs text-foreground">
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                {session.campus.prototype_notice ??
+                  "CampusFix — Independent campus maintenance prototype for Ramaiah Institute of Technology."}
+              </span>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

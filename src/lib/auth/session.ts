@@ -63,8 +63,16 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
     return null;
   }
 
-  const activeMembership = memberships[0] as CampusMembership & { campus: Campus };
-  if (!activeMembership.campus) {
+  const typedMemberships = memberships as Array<CampusMembership & { campus: Campus }>;
+  const preferredCampusId = (prefs as UserPreferences | null)?.active_campus_id;
+  const activeMembership =
+    (preferredCampusId
+      ? typedMemberships.find((m) => m.campus_id === preferredCampusId)
+      : undefined) ??
+    typedMemberships.find((m) => m.campus?.slug === "msrit-bengaluru") ??
+    typedMemberships[0];
+
+  if (!activeMembership?.campus) {
     return null;
   }
 
@@ -94,6 +102,7 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
     },
     profile: profile as Profile,
     membership: activeMembership,
+    memberships: typedMemberships,
     campus: activeMembership.campus,
     role: activeMembership.role,
     preferences: (prefs as UserPreferences) ?? defaultPrefs,

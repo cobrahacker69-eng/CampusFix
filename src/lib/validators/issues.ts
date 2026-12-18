@@ -16,6 +16,7 @@ export const createIssueSchema = z.object({
   locationId: z.string().uuid().optional().nullable().or(z.literal("")),
   assetId: z.string().uuid().optional().nullable().or(z.literal("")),
   floorLabel: z.string().trim().min(1, "Enter the floor.").max(40),
+  unregisteredRoomCode: z.string().trim().max(40).optional().nullable(),
   customLocationNote: z.string().trim().max(160).optional().nullable(),
   userUrgency: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
   idempotencyKey: z.string().trim().min(8).max(80).optional(),

@@ -2,32 +2,59 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Building2, MapPin, Pencil, Plus, QrCode, Search, Wrench } from "lucide-react";
+import { Building2, CheckCircle2, MapPin, Pencil, Plus, QrCode, Search, UploadCloud, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { QrDownloadCard } from "@/components/assets/qr-download-card";
 import type { Asset, Building, CampusLocation, IssueCategory, IssuePriority } from "@/types/domain";
+
+interface PendingRoomRequest {
+  id: string;
+  reference_code: string;
+  title: string;
+  building_id: string;
+  floor_label: string;
+  unregistered_room_code: string;
+}
+
+interface AllocationRow {
+  id: string;
+  academic_term: string;
+  section_label: string;
+  locations?: { room_code: string; name: string } | null;
+  departments?: { code: string; name: string } | null;
+}
 
 export function LocationsAdminClient({
   initialBuildings,
   initialLocations,
   initialAssets,
   categories,
+  initialPendingRooms = [],
+  allocations = [],
 }: {
   initialBuildings: Building[];
   initialLocations: CampusLocation[];
   initialAssets: Asset[];
   categories: IssueCategory[];
+  initialPendingRooms?: PendingRoomRequest[];
+  allocations?: AllocationRow[];
 }) {
   const [buildings, setBuildings] = React.useState(initialBuildings);
   const [locations, setLocations] = React.useState(initialLocations);
   const [assets, setAssets] = React.useState(initialAssets);
+  const [pendingRooms, setPendingRooms] = React.useState(initialPendingRooms);
   const [qrModal, setQrModal] = React.useState<{ token: string; label: string } | null>(null);
   const [filterText, setFilterText] = React.useState("");
+  const [csvOpen, setCsvOpen] = React.useState(false);
+  const [csvRaw, setCsvRaw] = React.useState(
+    "buildingCode,roomCode,name,floorLabel,locationType,capacity\nAPEX,AB701,Classroom AB701,7th Floor,CLASSROOM,"
+  );
+  const [csvSubmitting, setCsvSubmitting] = React.useState(false);
   const [editItem, setEditItem] = React.useState<
     | { kind: "building"; data: Building }
     | { kind: "location"; data: CampusLocation }
@@ -45,6 +72,8 @@ export function LocationsAdminClient({
   const [locRoom, setLocRoom] = React.useState("");
   const [locName, setLocName] = React.useState("");
   const [locFloor, setLocFloor] = React.useState("1st Floor");
+  const [locType, setLocType] = React.useState("CLASSROOM");
+  const [locCapacity, setLocCapacity] = React.useState("");
   const [locPrivate, setLocPrivate] = React.useState(false);
 
   const [assetLocId, setAssetLocId] = React.useState(initialLocations[0]?.id ?? "");
@@ -76,6 +105,7 @@ export function LocationsAdminClient({
 
   const createLocation = async (e: React.FormEvent) => {
     e.preventDefault();
+    const capNum = locCapacity.trim() ? Number(locCapacity.trim()) : null;
     const res = await fetch("/api/admin/locations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -85,7 +115,8 @@ export function LocationsAdminClient({
         floorLabel: locFloor,
         roomCode: locRoom,
         name: locName,
-        locationType: locPrivate ? "HOSTEL_ROOM" : "ROOM",
+        locationType: locPrivate ? "HOSTEL_ROOM" : locType,
+        capacity: capNum && Number.isFinite(capNum) && capNum > 0 ? capNum : null,
         isPrivateResidential: locPrivate,
         criticality: "MEDIUM",
       }),
@@ -95,7 +126,81 @@ export function LocationsAdminClient({
     setLocations((prev) => [...prev, data.location]);
     setLocRoom("");
     setLocName("");
+    setLocCapacity("");
     toast.success(`Added location ${data.location.room_code}`);
+  };
+
+  const parsedCsvPreview = React.useMemo(() => {
+    const lines = csvRaw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length < 2) return [];
+    const existingCodes = new Set(locations.map((l) => l.room_code.toUpperCase()));
+    return lines.slice(1).map((line) => {
+      const [buildingCode = "", roomCode = "", name = "", floorLabel = "", locationType = "CLASSROOM", cap = ""] =
+        line.split(",").map((c) => c.trim());
+      const capNum = cap ? Number(cap) : null;
+      return {
+        buildingCode: buildingCode.toUpperCase(),
+        roomCode: roomCode.toUpperCase(),
+        name,
+        floorLabel: floorLabel || "Pending verification",
+        locationType: locationType || "CLASSROOM",
+        capacity: capNum && Number.isFinite(capNum) && capNum > 0 ? capNum : null,
+        isDuplicate: existingCodes.has(roomCode.toUpperCase()),
+      };
+    });
+  }, [csvRaw, locations]);
+
+  const handleCsvImport = async () => {
+    if (parsedCsvPreview.length === 0) return;
+    setCsvSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/locations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "csv_locations", rows: parsedCsvPreview }),
+      });
+      const data = await res.json();
+      if (!res.ok) return toast.error(data.error ?? "CSV import failed");
+      if (Array.isArray(data.inserted) && data.inserted.length > 0) {
+        setLocations((prev) => {
+          const byId = new Map(prev.map((l) => [l.id, l]));
+          for (const item of data.inserted as CampusLocation[]) byId.set(item.id, item);
+          return Array.from(byId.values());
+        });
+      }
+      toast.success(
+        `Imported ${data.inserted?.length ?? 0} room(s)${
+          data.skipped?.length ? ` (${data.skipped.length} skipped)` : ""
+        }.`
+      );
+      setCsvOpen(false);
+    } finally {
+      setCsvSubmitting(false);
+    }
+  };
+
+  const verifyPendingRoom = async (req: PendingRoomRequest) => {
+    const res = await fetch("/api/admin/locations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "verify_room",
+        issueId: req.id,
+        buildingId: req.building_id,
+        roomCode: req.unregistered_room_code,
+        name: `Room ${req.unregistered_room_code}`,
+        floorLabel: req.floor_label,
+        locationType: "CLASSROOM",
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return toast.error(data.error ?? "Failed verifying room");
+    setLocations((prev) => [...prev, data.location]);
+    setPendingRooms((prev) => prev.filter((p) => p.id !== req.id));
+    toast.success(`Verified & registered ${data.location.room_code}`);
   };
 
   const createAsset = async (e: React.FormEvent) => {
@@ -132,6 +237,8 @@ export function LocationsAdminClient({
           id: editItem.data.id,
           name: editItem.data.name,
           buildingType: editItem.data.building_type,
+          latitude: editItem.data.latitude != null ? Number(editItem.data.latitude) : null,
+          longitude: editItem.data.longitude != null ? Number(editItem.data.longitude) : null,
           isActive: editItem.data.is_active,
         };
       } else if (editItem.kind === "location") {
@@ -140,6 +247,7 @@ export function LocationsAdminClient({
           id: editItem.data.id,
           name: editItem.data.name,
           floorLabel: editItem.data.floor_label,
+          capacity: editItem.data.capacity != null ? Number(editItem.data.capacity) : null,
           isPrivateResidential: editItem.data.is_private_residential,
           criticality: editItem.data.criticality,
           isActive: editItem.data.is_active,
@@ -197,16 +305,57 @@ export function LocationsAdminClient({
             Register, edit, or archive campus infrastructure and generate printable QR tags.
           </p>
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
-            placeholder="Filter buildings, rooms, or assets…"
-            className="pl-9"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Filter buildings, rooms, or assets…"
+              className="pl-9"
+            />
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setCsvOpen(true)}>
+            <UploadCloud className="h-4 w-4" />
+            Import CSV
+          </Button>
         </div>
       </div>
+
+      {pendingRooms.length > 0 && (
+        <Card className="border-amber-500/40 bg-amber-500/5">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">
+              Unregistered Rooms Pending Verification ({pendingRooms.length})
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Submitted manually on issue reports; approve to register into the campus directory.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {pendingRooms.map((req) => (
+              <div
+                key={req.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs"
+              >
+                <div>
+                  <span className="font-mono font-semibold text-amber-500">
+                    {req.unregistered_room_code}
+                  </span>{" "}
+                  · <span>{req.floor_label}</span> ·{" "}
+                  <Link href={`/issues/${req.id}`} className="text-emerald-500 hover:underline">
+                    {req.reference_code}
+                  </Link>
+                </div>
+                <Button size="sm" onClick={() => void verifyPendingRoom(req)}>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Verify &amp; Register Room
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Creation Forms */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -283,6 +432,26 @@ export function LocationsAdminClient({
                 onChange={(e) => setLocName(e.target.value)}
                 required
               />
+              <div className="grid grid-cols-2 gap-2">
+                <Select value={locType} onChange={(e) => setLocType(e.target.value)}>
+                  <option value="CLASSROOM">Classroom</option>
+                  <option value="LAB">Laboratory</option>
+                  <option value="SEMINAR_HALL">Seminar Hall</option>
+                  <option value="AUDITORIUM">Auditorium</option>
+                  <option value="LIBRARY">Library</option>
+                  <option value="COMMON_AREA">Common Area</option>
+                  <option value="FACULTY_FACILITY">Faculty Facility</option>
+                  <option value="SPORTS_FACILITY">Sports Facility</option>
+                  <option value="CANTEEN">Canteen</option>
+                </Select>
+                <Input
+                  type="number"
+                  min={1}
+                  placeholder="Capacity (optional)"
+                  value={locCapacity}
+                  onChange={(e) => setLocCapacity(e.target.value)}
+                />
+              </div>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
@@ -406,7 +575,9 @@ export function LocationsAdminClient({
                     </Badge>
                   )}
                   <p className="text-muted-foreground">
-                    {loc.floor_label} {loc.is_private_residential ? "· Privacy Restricted" : ""}
+                    {loc.floor_label} · Capacity:{" "}
+                    {loc.capacity != null ? `${loc.capacity} seats` : "Not verified"}
+                    {loc.is_private_residential ? " · Privacy Restricted" : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -538,6 +709,42 @@ export function LocationsAdminClient({
                     <option value="COMMON">Common</option>
                   </Select>
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Verified Latitude (Optional)</Label>
+                    <Input
+                      type="number"
+                      step="0.000001"
+                      value={editItem.data.latitude ?? ""}
+                      onChange={(e) =>
+                        setEditItem({
+                          kind: "building",
+                          data: {
+                            ...editItem.data,
+                            latitude: e.target.value ? Number(e.target.value) : null,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Verified Longitude (Optional)</Label>
+                    <Input
+                      type="number"
+                      step="0.000001"
+                      value={editItem.data.longitude ?? ""}
+                      onChange={(e) =>
+                        setEditItem({
+                          kind: "building",
+                          data: {
+                            ...editItem.data,
+                            longitude: e.target.value ? Number(e.target.value) : null,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                </div>
                 <label className="flex items-center gap-2 text-xs">
                   <input
                     type="checkbox"
@@ -565,6 +772,24 @@ export function LocationsAdminClient({
                         setEditItem({
                           kind: "location",
                           data: { ...editItem.data, floor_label: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Documented Capacity</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      placeholder="Not verified"
+                      value={editItem.data.capacity ?? ""}
+                      onChange={(e) =>
+                        setEditItem({
+                          kind: "location",
+                          data: {
+                            ...editItem.data,
+                            capacity: e.target.value ? Number(e.target.value) : null,
+                          },
                         })
                       }
                     />
@@ -675,6 +900,72 @@ export function LocationsAdminClient({
           </form>
         )}
       </Dialog>
+
+      <Dialog
+        open={csvOpen}
+        onOpenChange={setCsvOpen}
+        title="Import Rooms from CSV"
+        description="Paste CSV rows to preview duplicates before committing."
+      >
+        <div className="space-y-4">
+          <Textarea
+            rows={5}
+            value={csvRaw}
+            onChange={(e) => setCsvRaw(e.target.value)}
+            className="font-mono text-xs"
+          />
+          {parsedCsvPreview.length > 0 && (
+            <div className="max-h-40 overflow-y-auto rounded-lg border border-border p-2 text-xs">
+              {parsedCsvPreview.map((r, i) => (
+                <div key={`${r.roomCode}-${i}`} className="flex items-center justify-between py-1">
+                  <span>
+                    <span className="font-mono text-emerald-500">{r.buildingCode}</span> ·{" "}
+                    {r.roomCode} — {r.name} (Cap: {r.capacity ?? "Not verified"})
+                  </span>
+                  {r.isDuplicate && <Badge variant="warning">Updates existing</Badge>}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setCsvOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={csvSubmitting || parsedCsvPreview.length === 0}
+              onClick={() => void handleCsvImport()}
+            >
+              {csvSubmitting ? "Importing…" : `Import ${parsedCsvPreview.length} Row(s)`}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      {allocations.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Term-Specific Room Allocations ({allocations.length})
+            </CardTitle>
+            <CardDescription>
+              Published timetable allocations (does not represent real-time room occupancy)
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {allocations.map((a) => (
+              <div key={a.id} className="rounded-lg border border-border p-3 text-xs">
+                <div className="font-mono font-semibold text-emerald-500">
+                  {a.locations?.room_code}
+                </div>
+                <p className="font-medium">{a.departments?.name ?? a.section_label}</p>
+                <p className="text-muted-foreground">
+                  {a.academic_term} · {a.section_label}
+                </p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <Dialog
         open={qrModal !== null}

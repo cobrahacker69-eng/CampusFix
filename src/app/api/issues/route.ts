@@ -207,6 +207,11 @@ export async function POST(request: Request) {
       location_id: location?.id ?? null,
       asset_id: asset?.id ?? null,
       floor_label: input.floorLabel,
+      unregistered_room_code: !location && input.unregisteredRoomCode ? input.unregisteredRoomCode.toUpperCase() : null,
+      room_verification_status:
+        !location && input.unregisteredRoomCode
+          ? "PENDING_ADMIN_VERIFICATION"
+          : "NOT_APPLICABLE",
       custom_location_note: input.customLocationNote || null,
       title: input.title,
       description: input.description,

@@ -60,6 +60,7 @@ export function IssueReportForm({
   emergencyNote,
   prefillLocationId,
   prefillAssetId,
+  prefillBuildingId,
 }: {
   buildings: Building[];
   locations: CampusLocation[];
@@ -69,6 +70,7 @@ export function IssueReportForm({
   emergencyNote: string;
   prefillLocationId?: string | null;
   prefillAssetId?: string | null;
+  prefillBuildingId?: string | null;
 }) {
   const router = useRouter();
   const [idempotencyKey] = React.useState<string>(() =>
@@ -95,10 +97,11 @@ export function IssueReportForm({
       title: "",
       description: "",
       categoryId: prefillAsset?.category_id ?? categories[0]?.id ?? "",
-      buildingId: prefillLoc?.building_id ?? buildings[0]?.id ?? "",
+      buildingId: prefillLoc?.building_id ?? prefillBuildingId ?? buildings[0]?.id ?? "",
       locationId: prefillLoc?.id ?? "",
       assetId: prefillAsset?.id ?? "",
       floorLabel: prefillLoc?.floor_label ?? "Ground Floor",
+      unregisteredRoomCode: "",
       customLocationNote: "",
       userUrgency: "MEDIUM",
     },
@@ -384,7 +387,7 @@ export function IssueReportForm({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="issue-asset">Tracked Asset (Optional)</Label>
+                  <Label htmlFor="issue-asset">Affected Asset (Optional)</Label>
                   <Select id="issue-asset" {...form.register("assetId")}>
                     <option value="">No specific asset / general facility</option>
                     {filteredAssets.map((a) => (
@@ -395,14 +398,27 @@ export function IssueReportForm({
                   </Select>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="issue-loc-note">Exact Spot Note (Optional)</Label>
-                  <Input
-                    id="issue-loc-note"
-                    placeholder="Near north exit door / podium console"
-                    {...form.register("customLocationNote")}
-                  />
-                </div>
+                {!selectedLocationId ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="issue-unregistered-room">
+                      Unlisted Room Code (Optional — sends to Admin verification)
+                    </Label>
+                    <Input
+                      id="issue-unregistered-room"
+                      placeholder="e.g., ESB-214 or AB702"
+                      {...form.register("unregisteredRoomCode")}
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="issue-loc-note">Exact Spot Note (Optional)</Label>
+                    <Input
+                      id="issue-loc-note"
+                      placeholder="Near podium console / north exit"
+                      {...form.register("customLocationNote")}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1.5">

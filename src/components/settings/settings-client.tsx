@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
+import { useCampusTheme, type ThemeChoice } from "@/lib/theme/use-campus-theme";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -33,7 +33,10 @@ export function SettingsClient({
   activitySummary: { submittedCount: number; confirmedCount: number; openCount: number };
 }) {
   const router = useRouter();
-  const { setTheme } = useTheme();
+  const { theme: activeTheme, applyTheme } = useCampusTheme(
+    session.user.id,
+    session.preferences
+  );
   const [avatarUrl, setAvatarUrl] = React.useState<string | null>(session.avatarUrl);
   const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
   const [prefs, setPrefs] = React.useState<UserPreferences>(session.preferences);
@@ -72,7 +75,6 @@ export function SettingsClient({
 
   const onSavePreferences = async (nextPrefs: UserPreferences) => {
     setPrefs(nextPrefs);
-    setTheme(nextPrefs.theme);
     setSavingPrefs(true);
     try {
       const res = await fetch("/api/profile", {
@@ -86,7 +88,6 @@ export function SettingsClient({
         return;
       }
       toast.success("Preferences saved.");
-      router.refresh();
     } finally {
       setSavingPrefs(false);
     }
@@ -275,14 +276,13 @@ export function SettingsClient({
                 <Label htmlFor="pref-theme">Color Theme</Label>
                 <Select
                   id="pref-theme"
-                  value={prefs.theme}
-                  disabled={savingPrefs}
-                  onChange={(e) =>
-                    void onSavePreferences({
-                      ...prefs,
-                      theme: e.target.value as "light" | "dark" | "system",
-                    })
-                  }
+                  value={activeTheme}
+                  onChange={(e) => {
+                    const nextTheme = e.target.value as ThemeChoice;
+                    const updated = { ...prefs, theme: nextTheme };
+                    setPrefs(updated);
+                    applyTheme(nextTheme, updated);
+                  }}
                 >
                   <option value="dark">Dark Mode</option>
                   <option value="light">Light Mode</option>

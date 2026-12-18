@@ -30,6 +30,11 @@ export interface Campus {
   timezone: string;
   emergency_phone: string;
   emergency_note: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  boundary_geojson?: { type: "Polygon"; coordinates: number[][][] } | null;
+  is_prototype?: boolean;
+  prototype_notice?: string | null;
 }
 
 export interface Department {
@@ -67,6 +72,7 @@ export interface CampusMembership {
 export interface UserPreferences {
   user_id: string;
   theme: "light" | "dark" | "system";
+  active_campus_id?: string | null;
   notify_status_changes: boolean;
   notify_comments: boolean;
   notify_assignments: boolean;
@@ -92,6 +98,7 @@ export interface SessionContext {
   };
   profile: Profile;
   membership: CampusMembership;
+  memberships: Array<CampusMembership & { campus: Campus }>;
   campus: Campus;
   role: UserRole;
   preferences: UserPreferences;
@@ -99,6 +106,13 @@ export interface SessionContext {
   initialNotifications: NotificationSummary[];
   initialUnreadCount: number;
 }
+
+export type VerificationStatus =
+  | "VERIFIED_OFFICIAL"
+  | "HISTORICAL_PUBLISHED"
+  | "PUBLIC_MAP_DATA"
+  | "ADMIN_VERIFIED"
+  | "PENDING_VERIFICATION";
 
 export interface Building {
   id: string;
@@ -109,6 +123,12 @@ export interface Building {
   floor_count: number;
   map_x: number;
   map_y: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  osm_way_id?: number | null;
+  source_url?: string | null;
+  verification_status?: VerificationStatus;
+  notes?: string | null;
   is_active: boolean;
 }
 
@@ -120,9 +140,14 @@ export interface CampusLocation {
   room_code: string;
   name: string;
   location_type: string;
+  capacity?: number | null;
   is_private_residential: boolean;
   criticality: IssuePriority;
   qr_token: string;
+  source_url?: string | null;
+  source_date?: string | null;
+  verification_status?: VerificationStatus;
+  notes?: string | null;
   is_active: boolean;
 }
 

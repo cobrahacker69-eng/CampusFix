@@ -57,7 +57,7 @@ export function CampusFixLogo({
             Campus<span className="text-emerald-400 dark:text-emerald-400">Fix</span>
           </span>
           {showTagline && (
-            <span className="mt-0.5 text-[10px] font-medium tracking-wider text-slate-400 uppercase">
+            <span className="mt-0.5 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
               Report · Track · Resolve · Improve
             </span>
           )}

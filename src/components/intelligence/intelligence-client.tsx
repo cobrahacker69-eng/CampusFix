@@ -233,7 +233,7 @@ export function IntelligenceClient({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="relative h-72 w-full overflow-hidden rounded-xl border border-border bg-slate-950/80 p-4">
+            <div className="relative h-72 w-full overflow-hidden rounded-xl border border-border bg-secondary/40 p-4 dark:bg-slate-950/80">
               {/* Subtle coordinate grid */}
               <div
                 className="pointer-events-none absolute inset-0 opacity-20"
