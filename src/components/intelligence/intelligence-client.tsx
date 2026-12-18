@@ -14,6 +14,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CampusHealthReport } from "@/lib/intelligence/campus-health";
 import { ISSUE_STATUS_META } from "@/lib/issues/constants";
+import {
+  PreventiveMaintenancePanel,
+  type PreventiveLogRow,
+  type PreventiveScheduleRow,
+} from "@/components/intelligence/preventive-maintenance-panel";
 
 export interface BuildingHotspot {
   id: string;
@@ -37,13 +42,27 @@ export interface DepartmentWorkloadRow {
 }
 
 export function IntelligenceClient({
+  role,
   report,
   hotspots,
   workloads,
+  preventiveSchedules,
+  preventiveLogs,
+  assets,
+  locations,
+  technicians,
+  todayIst,
 }: {
+  role: string;
   report: CampusHealthReport;
   hotspots: BuildingHotspot[];
   workloads: DepartmentWorkloadRow[];
+  preventiveSchedules: PreventiveScheduleRow[];
+  preventiveLogs: PreventiveLogRow[];
+  assets: Array<{ id: string; asset_tag: string; name: string }>;
+  locations: Array<{ id: string; room_code: string; name: string }>;
+  technicians: Array<{ id: string; full_name: string }>;
+  todayIst: string;
 }) {
   return (
     <div className="space-y-6">
@@ -340,6 +359,16 @@ export function IntelligenceClient({
           </CardContent>
         </Card>
       </div>
+
+      <PreventiveMaintenancePanel
+        role={role}
+        initialSchedules={preventiveSchedules}
+        initialLogs={preventiveLogs}
+        assets={assets}
+        locations={locations}
+        technicians={technicians}
+        todayIst={todayIst}
+      />
     </div>
   );
 }

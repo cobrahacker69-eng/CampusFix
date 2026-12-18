@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Pencil, Plus, QrCode, Search, UploadCloud, Wrench } from "lucide-react";
+import { CheckCircle2, Pencil, Plus, Printer, QrCode, Search, UploadCloud, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,8 +23,16 @@ interface PendingRoomRequest {
 
 interface AllocationRow {
   id: string;
+  location_id: string;
+  department_id: string | null;
   academic_term: string;
   section_label: string;
+  starts_on: string | null;
+  ends_on: string | null;
+  time_slot: string | null;
+  source_url: string | null;
+  notes: string | null;
+  is_active: boolean;
   locations?: { room_code: string; name: string } | null;
   departments?: { code: string; name: string } | null;
 }
@@ -34,21 +42,37 @@ export function LocationsAdminClient({
   initialLocations,
   initialAssets,
   categories,
+  departments = [],
   initialPendingRooms = [],
-  allocations = [],
+  allocations: initialAllocations = [],
 }: {
   initialBuildings: Building[];
   initialLocations: CampusLocation[];
   initialAssets: Asset[];
   categories: IssueCategory[];
+  departments?: Array<{ id: string; code: string; name: string }>;
   initialPendingRooms?: PendingRoomRequest[];
   allocations?: AllocationRow[];
 }) {
   const [buildings, setBuildings] = React.useState(initialBuildings);
   const [locations, setLocations] = React.useState(initialLocations);
   const [assets, setAssets] = React.useState(initialAssets);
+  const [allocations, setAllocations] = React.useState(initialAllocations);
   const [pendingRooms, setPendingRooms] = React.useState(initialPendingRooms);
   const [qrModal, setQrModal] = React.useState<{ token: string; label: string } | null>(null);
+  const [selectedQr, setSelectedQr] = React.useState<Array<{ token: string; label: string }>>([]);
+  const [bulkQrOpen, setBulkQrOpen] = React.useState(false);
+  const [allocModalOpen, setAllocModalOpen] = React.useState(false);
+  const [allocEditId, setAllocEditId] = React.useState<string | null>(null);
+  const [allocLocId, setAllocLocId] = React.useState(initialLocations[0]?.id ?? "");
+  const [allocDeptId, setAllocDeptId] = React.useState(departments[0]?.id ?? "");
+  const [allocTerm, setAllocTerm] = React.useState("2026-27 ODD");
+  const [allocSection, setAllocSection] = React.useState("");
+  const [allocStart, setAllocStart] = React.useState("");
+  const [allocEnd, setAllocEnd] = React.useState("");
+  const [allocSlot, setAllocSlot] = React.useState("");
+  const [allocNotes, setAllocNotes] = React.useState("");
+  const [savingAlloc, setSavingAlloc] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState<
     "buildings" | "locations" | "assets" | "allocations" | "qr"
   >("buildings");
@@ -590,13 +614,33 @@ export function LocationsAdminClient({
       {/* Room Allocations Tab */}
       {activeTab === "allocations" && (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              Published Term Room Allocations ({allocations.length})
-            </CardTitle>
-            <CardDescription>
-              Published department-to-room assignments (not real-time live occupancy).
-            </CardDescription>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">
+                Published Term Room Allocations ({allocations.filter((a) => a.is_active).length})
+              </CardTitle>
+              <CardDescription>
+                Published department-to-room assignments with schedule conflict detection (not
+                real-time live occupancy).
+              </CardDescription>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                setAllocEditId(null);
+                setAllocLocId(locations[0]?.id ?? "");
+                setAllocDeptId(departments[0]?.id ?? "");
+                setAllocSection("");
+                setAllocStart("");
+                setAllocEnd("");
+                setAllocSlot("");
+                setAllocNotes("");
+                setAllocModalOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Allocation
+            </Button>
           </CardHeader>
           <CardContent className="space-y-2">
             {allocations.length === 0 ? (
@@ -607,20 +651,50 @@ export function LocationsAdminClient({
               allocations.map((alloc) => (
                 <div
                   key={alloc.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs ${
+                    alloc.is_active ? "" : "opacity-60"
+                  }`}
                 >
                   <div>
                     <span className="font-mono font-semibold text-emerald-500">
                       {alloc.locations?.room_code ?? "Room"}
                     </span>{" "}
                     · <span className="font-medium">{alloc.locations?.name}</span>
+                    {!alloc.is_active && (
+                      <Badge variant="secondary" className="ml-1.5">
+                        Archived
+                      </Badge>
+                    )}
                     <p className="text-muted-foreground">
-                      {alloc.departments?.code} · {alloc.departments?.name}
+                      {alloc.departments?.code ?? "Dept"} · {alloc.departments?.name ?? "Unassigned"}
+                      {alloc.time_slot ? ` · ${alloc.time_slot}` : ""}
+                      {alloc.starts_on && alloc.ends_on
+                        ? ` · ${alloc.starts_on} → ${alloc.ends_on}`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant="secondary">{alloc.academic_term}</Badge>
                     <Badge variant="info">{alloc.section_label}</Badge>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setAllocEditId(alloc.id);
+                        setAllocLocId(alloc.location_id);
+                        setAllocDeptId(alloc.department_id ?? "");
+                        setAllocTerm(alloc.academic_term);
+                        setAllocSection(alloc.section_label);
+                        setAllocStart(alloc.starts_on ?? "");
+                        setAllocEnd(alloc.ends_on ?? "");
+                        setAllocSlot(alloc.time_slot ?? "");
+                        setAllocNotes(alloc.notes ?? "");
+                        setAllocModalOpen(true);
+                      }}
+                      aria-label={`Edit allocation ${alloc.section_label}`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
               ))
@@ -629,69 +703,133 @@ export function LocationsAdminClient({
         </Card>
       )}
 
-      {/* QR Management Tab */}
+      {/* QR Management Tab (Single + Bulk Multi-Label Sheet) */}
       {activeTab === "qr" && (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              QR Tag Directory ({visibleLocations.length + visibleAssets.length})
-            </CardTitle>
-            <CardDescription>
-              Preview, download PNG/SVG, print labels, or test QR routing destinations.
-            </CardDescription>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">
+                QR Tag Directory ({visibleLocations.length + visibleAssets.length})
+              </CardTitle>
+              <CardDescription>
+                Select multiple rooms or assets to generate a printable multi-label QR sheet, or
+                open individual tags.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const all = [
+                    ...visibleLocations.map((l) => ({
+                      token: l.qr_token,
+                      label: `${l.room_code} · ${l.name}`,
+                    })),
+                    ...visibleAssets.map((a) => ({
+                      token: a.qr_token,
+                      label: `${a.asset_tag} · ${a.name}`,
+                    })),
+                  ];
+                  setSelectedQr(all);
+                }}
+              >
+                Select All ({visibleLocations.length + visibleAssets.length})
+              </Button>
+              {selectedQr.length > 0 && (
+                <>
+                  <Button size="sm" variant="ghost" onClick={() => setSelectedQr([])}>
+                    Clear ({selectedQr.length})
+                  </Button>
+                  <Button size="sm" onClick={() => setBulkQrOpen(true)}>
+                    <Printer className="h-3.5 w-3.5" />
+                    Bulk QR Sheet ({selectedQr.length})
+                  </Button>
+                </>
+              )}
+            </div>
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleLocations.map((loc) => (
-              <div
-                key={`qr-loc-${loc.id}`}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-mono font-semibold text-emerald-500">
-                    {loc.room_code}
-                  </p>
-                  <p className="truncate font-medium">{loc.name}</p>
-                  <p className="text-muted-foreground">Location Tag</p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setQrModal({ token: loc.qr_token, label: `${loc.room_code} · ${loc.name}` })
-                  }
+            {visibleLocations.map((loc) => {
+              const checked = selectedQr.some((s) => s.token === loc.qr_token);
+              const label = `${loc.room_code} · ${loc.name}`;
+              return (
+                <div
+                  key={`qr-loc-${loc.id}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
                 >
-                  <QrCode className="h-3.5 w-3.5" />
-                  Open QR
-                </Button>
-              </div>
-            ))}
-            {visibleAssets.map((asset) => (
-              <div
-                key={`qr-ast-${asset.id}`}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-mono font-semibold text-emerald-500">
-                    {asset.asset_tag}
-                  </p>
-                  <p className="truncate font-medium">{asset.name}</p>
-                  <p className="text-muted-foreground">Asset Tag</p>
+                  <label className="flex min-w-0 cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setSelectedQr((prev) =>
+                          e.target.checked
+                            ? [...prev, { token: loc.qr_token, label }]
+                            : prev.filter((x) => x.token !== loc.qr_token)
+                        )
+                      }
+                      className="mt-1"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-mono font-semibold text-emerald-500">
+                        {loc.room_code}
+                      </p>
+                      <p className="truncate font-medium">{loc.name}</p>
+                      <p className="text-muted-foreground">Location Tag</p>
+                    </div>
+                  </label>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setQrModal({ token: loc.qr_token, label })}
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    Open QR
+                  </Button>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setQrModal({
-                      token: asset.qr_token,
-                      label: `${asset.asset_tag} · ${asset.name}`,
-                    })
-                  }
+              );
+            })}
+            {visibleAssets.map((asset) => {
+              const checked = selectedQr.some((s) => s.token === asset.qr_token);
+              const label = `${asset.asset_tag} · ${asset.name}`;
+              return (
+                <div
+                  key={`qr-ast-${asset.id}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
                 >
-                  <QrCode className="h-3.5 w-3.5" />
-                  Open QR
-                </Button>
-              </div>
-            ))}
+                  <label className="flex min-w-0 cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setSelectedQr((prev) =>
+                          e.target.checked
+                            ? [...prev, { token: asset.qr_token, label }]
+                            : prev.filter((x) => x.token !== asset.qr_token)
+                        )
+                      }
+                      className="mt-1"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-mono font-semibold text-emerald-500">
+                        {asset.asset_tag}
+                      </p>
+                      <p className="truncate font-medium">{asset.name}</p>
+                      <p className="text-muted-foreground">Asset Tag</p>
+                    </div>
+                  </label>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setQrModal({ token: asset.qr_token, label })}
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    Open QR
+                  </Button>
+                </div>
+              );
+            })}
           </CardContent>
         </Card>
       )}
@@ -1186,6 +1324,178 @@ export function LocationsAdminClient({
             </Label>
           </div>
         )}
+      </Dialog>
+
+      {/* Bulk Printable QR Sheet Dialog */}
+      <Dialog
+        open={bulkQrOpen}
+        onOpenChange={setBulkQrOpen}
+        title={`Bulk Printable QR Sheet (${selectedQr.length} Tags)`}
+        description="Use Print / Save as PDF to generate multi-label physical stickers. Remote mobile scanning requires accessing CampusFix via LAN IP or a deployed HTTPS origin."
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+            <span className="text-xs text-muted-foreground">
+              {selectedQr.length} selected tag(s)
+            </span>
+            <Button size="sm" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" />
+              Print / Save Sheet as PDF
+            </Button>
+          </div>
+          <div className="grid max-h-[60vh] grid-cols-1 gap-3 overflow-y-auto sm:grid-cols-2">
+            {selectedQr.map((item) => (
+              <QrDownloadCard key={item.token} token={item.token} label={item.label} />
+            ))}
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Add / Edit Room Allocation Dialog */}
+      <Dialog
+        open={allocModalOpen}
+        onOpenChange={setAllocModalOpen}
+        title={allocEditId ? "Edit Room Allocation" : "Create Room Allocation"}
+        description="Published term schedules only (never treated as real-time occupancy). Overlapping active room/term slots are blocked."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingAlloc(true);
+            try {
+              const res = await fetch("/api/admin/allocations", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  ...(allocEditId ? { id: allocEditId } : {}),
+                  locationId: allocLocId,
+                  departmentId: allocDeptId || null,
+                  academicTerm: allocTerm,
+                  sectionLabel: allocSection,
+                  startsOn: allocStart || null,
+                  endsOn: allocEnd || null,
+                  timeSlot: allocSlot || null,
+                  notes: allocNotes || null,
+                  isActive: true,
+                }),
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                toast.error(data.error ?? "Failed saving allocation");
+                return;
+              }
+              if (allocEditId) {
+                setAllocations((prev) =>
+                  prev.map((a) => (a.id === allocEditId ? data.allocation : a))
+                );
+              } else {
+                setAllocations((prev) => [data.allocation, ...prev]);
+              }
+              toast.success("Room allocation saved");
+              setAllocModalOpen(false);
+            } finally {
+              setSavingAlloc(false);
+            }
+          }}
+          className="space-y-3"
+        >
+          <Select value={allocLocId} onChange={(e) => setAllocLocId(e.target.value)}>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.room_code} · {l.name}
+              </option>
+            ))}
+          </Select>
+          <Select value={allocDeptId} onChange={(e) => setAllocDeptId(e.target.value)}>
+            <option value="">Select department…</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.code} · {d.name}
+              </option>
+            ))}
+          </Select>
+          <div className="grid grid-cols-2 gap-2">
+            <Input
+              placeholder="Academic Term (e.g., 2026-27 ODD)"
+              value={allocTerm}
+              onChange={(e) => setAllocTerm(e.target.value)}
+              required
+            />
+            <Input
+              placeholder="Section (e.g., CSE-A)"
+              value={allocSection}
+              onChange={(e) => setAllocSection(e.target.value)}
+              required
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Input
+              type="date"
+              value={allocStart}
+              onChange={(e) => setAllocStart(e.target.value)}
+              aria-label="Start date"
+            />
+            <Input
+              type="date"
+              value={allocEnd}
+              onChange={(e) => setAllocEnd(e.target.value)}
+              aria-label="End date"
+            />
+          </div>
+          <Input
+            placeholder="Time Slot (optional, e.g., Mon-Fri 09:00-13:00)"
+            value={allocSlot}
+            onChange={(e) => setAllocSlot(e.target.value)}
+          />
+          <Textarea
+            rows={2}
+            placeholder="Source / notes…"
+            value={allocNotes}
+            onChange={(e) => setAllocNotes(e.target.value)}
+          />
+          <div className="flex justify-between gap-2">
+            {allocEditId && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={savingAlloc}
+                onClick={async () => {
+                  setSavingAlloc(true);
+                  try {
+                    const res = await fetch("/api/admin/allocations", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        id: allocEditId,
+                        locationId: allocLocId,
+                        departmentId: allocDeptId || null,
+                        academicTerm: allocTerm,
+                        sectionLabel: allocSection,
+                        isActive: false,
+                      }),
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                      setAllocations((prev) =>
+                        prev.map((a) => (a.id === allocEditId ? data.allocation : a))
+                      );
+                      toast.success("Allocation archived");
+                      setAllocModalOpen(false);
+                    }
+                  } finally {
+                    setSavingAlloc(false);
+                  }
+                }}
+              >
+                Archive
+              </Button>
+            )}
+            <Button type="submit" size="sm" className="ml-auto" disabled={savingAlloc}>
+              {savingAlloc ? "Saving…" : "Save Allocation"}
+            </Button>
+          </div>
+        </form>
       </Dialog>
     </div>
   );

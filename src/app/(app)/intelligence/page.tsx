@@ -11,6 +11,10 @@ import {
   type BuildingHotspot,
   type DepartmentWorkloadRow,
 } from "@/components/intelligence/intelligence-client";
+import type {
+  PreventiveLogRow,
+  PreventiveScheduleRow,
+} from "@/components/intelligence/preventive-maintenance-panel";
 import { Skeleton } from "@/components/ui/primitives";
 import type { IssuePriority, IssueStatus } from "@/types/domain";
 
@@ -26,6 +30,11 @@ async function IntelligenceContent() {
     { data: issueRows },
     { data: departments },
     { data: workOrders },
+    { data: preventiveSchedules },
+    { data: preventiveLogs },
+    { data: assets },
+    { data: locations },
+    { data: techMembers },
   ] = await Promise.all([
     supabase.from("maintenance_rules").select("*").eq("campus_id", session.campus.id).maybeSingle(),
     supabase
@@ -51,6 +60,37 @@ async function IntelligenceContent() {
       .from("work_orders")
       .select("id, department_id, status, created_at, completed_at, issues(sla_due_at)")
       .eq("campus_id", session.campus.id),
+    supabase
+      .from("preventive_schedules")
+      .select(
+        "*, assets(id, asset_tag, name), locations(id, room_code, name), profiles:assigned_technician_id(id, full_name)"
+      )
+      .eq("campus_id", session.campus.id)
+      .order("next_due_date", { ascending: true }),
+    supabase
+      .from("preventive_service_logs")
+      .select("*, assets(asset_tag, name), profiles:performed_by(full_name)")
+      .eq("campus_id", session.campus.id)
+      .order("performed_at", { ascending: false })
+      .limit(30),
+    supabase
+      .from("assets")
+      .select("id, asset_tag, name")
+      .eq("campus_id", session.campus.id)
+      .neq("status", "DECOMMISSIONED")
+      .order("asset_tag"),
+    supabase
+      .from("locations")
+      .select("id, room_code, name")
+      .eq("campus_id", session.campus.id)
+      .eq("is_active", true)
+      .order("room_code"),
+    supabase
+      .from("campus_memberships")
+      .select("profiles:user_id(id, full_name)")
+      .eq("campus_id", session.campus.id)
+      .eq("is_active", true)
+      .eq("role", "TECHNICIAN"),
   ]);
 
   const mappedIssues: IntelligenceIssueRow[] = (issueRows ?? []).map((raw) => {
@@ -162,7 +202,31 @@ async function IntelligenceContent() {
       };
     });
 
-  return <IntelligenceClient report={report} hotspots={hotspots} workloads={workloads} />;
+  const todayIst = new Intl.DateTimeFormat("en-CA", {
+    timeZone: session.campus.timezone || "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const technicians = (techMembers ?? [])
+    .map((m) => (m as unknown as { profiles?: { id: string; full_name: string } | null }).profiles)
+    .filter((p): p is { id: string; full_name: string } => Boolean(p));
+
+  return (
+    <IntelligenceClient
+      role={session.role}
+      report={report}
+      hotspots={hotspots}
+      workloads={workloads}
+      preventiveSchedules={(preventiveSchedules ?? []) as unknown as PreventiveScheduleRow[]}
+      preventiveLogs={(preventiveLogs ?? []) as unknown as PreventiveLogRow[]}
+      assets={(assets ?? []) as Array<{ id: string; asset_tag: string; name: string }>}
+      locations={(locations ?? []) as Array<{ id: string; room_code: string; name: string }>}
+      technicians={technicians}
+      todayIst={todayIst}
+    />
+  );
 }
 
 export default function IntelligencePage() {
