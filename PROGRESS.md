@@ -1,7 +1,7 @@
 # CampusFix — Development Progress Summary
 
 ## Status Overview
-- **Current Phase:** Phase 10 Complete (Refinement, Data Integrity, Security & Production Verification)
+- **Current Phase:** Phase 10 Complete (Phases 10.1–10.10 Verified)
 - **Branch:** `phase-10-refinement`
 - **Linked Supabase Project:** `CampusFix` (`nbluaeeyhpdcskyiuwps`, `eu-west-1`)
 - **Last Updated:** 2026-12-19
@@ -9,10 +9,11 @@
 ---
 
 ## Phase 10 Stage Summary
-- **Phase 10.1 (Checkpoint, Data Audit & Security):** Audited live Supabase users/issues/notifications; documented 9 abandoned `@campusfix.test` accounts in `PHASE_10_DATA_INTEGRITY_REPORT.md` (no destructive deletion without approval); enforced strict `TECHNICIAN`-only filtering in Issue Details and `/api/issues/[id]/assign`; scoped notifications to `active_campus_id`; fixed Admin Work Orders query.
-- **Phase 10.2 (Shell & Dashboards):** Made desktop sidebar sticky with independent scroll, replaced raw UUID breadcrumbs with human-readable labels, added mobile campus switcher, compacted Dashboard queue alignment, and added `Asia/Kolkata` date formatting.
-- **Phase 10.3 (Campus Map, Infrastructure & QR):** Added Leaflet building labels, legend, Fit Campus / Reset / Fullscreen controls, and room/capacity directory; refactored Infrastructure into 5 tabs with dialog forms; repaired QR generation/preview/origin handling and added Print Label & Test Route actions.
-- **Phase 10.4 (Issues, Triage, Staff & Work Orders):** Removed arbitrary default category & Ground Floor assumptions from `IssueReportForm`; added human-readable audit log labels in Triage; added role tabs, search, and `Test Fixture` badges in Staff & Roles; added campus-wide `Campus Work Orders Control` for Administrators.
-- **Phase 10.5 (Intelligence & Analytics):** Fixed `Asia/Kolkata` daily trend grouping and dark-mode Recharts tooltip/axis contrast; replaced overlapping hotspot schematic cards with a sorted, non-overlapping grid.
-- **Phase 10.6 (Settings & Notifications):** Separated active-campus vs account-wide report counts in Settings; added `All` / `Unread` filter and `Asia/Kolkata` timestamps in Notification Center.
-- **Phase 10.7 (Final Verification):** All `lint`, `typecheck`, `test:run` (29/29), `build` (39 routes), `test:e2e` (8/8), `validate-msrit-dataset.mjs`, `verify-live-supabase.mjs` (9/9), `verify-phase9-live.mjs` (9.2ms theme DOM flip, 0 errors), and `verify-phase8-e2e.mjs` (1342ms login->dashboard, 69ms warm nav, 0 errors) passed. See `PHASE_10_VERIFICATION_REPORT.md`.
+- **Phases 10.1–10.7:** Audited live Supabase state, enforced `TECHNICIAN`-only assignment, campus-scoped notifications, campus-wide admin Work Orders, sticky scrollable AppShell, Leaflet campus map controls, tabbed Infrastructure UI, QR origin/preview repair, IST Analytics + dark-mode Recharts, and non-overlapping Intelligence hotspots.
+- **Phase 10.8 (Controlled Cleanup):** Removed test storage attachment, deleted `CF-2026-1001`, `CF-2026-1003`, and 8 disposable `@campusfix.test` accounts; deactivated & banned `p8-tech` (`115ba100...`) while preserving `CF-2026-1008`, `CF-2026-1012`, `Khushal Soni`, all MSRIT metadata, and `35/35` `audit_logs`.
+- **Migration `0008_phase10_operational_features.sql`:** Dry-run and applied remotely to `CampusFix` (`nbluaeeyhpdcskyiuwps`).
+- **Phase 10.9A:** 3-step guided Issue Reporting (`Location` -> `Problem & Photos` -> `Review`) with privacy-safe `userId`+`campusId` draft persistence and photo preview/replace/remove; technician specialization, department, explicit `UNSPECIFIED` default availability, and workload-ranked assignment modal.
+- **Phase 10.9B:** Preventive Maintenance scheduling + service logging + idempotent `run_due` reminder execution; Room Allocation CRUD + overlap conflict detection (`409 Conflict`); Bulk QR selection & printable multi-label sheet.
+- **Phase 10.9C:** Advanced Announcements (`DRAFT`/`SCHEDULED`/`PUBLISHED`/`ARCHIVED`, categories, role+department targeting, preview, atomic `run_scheduled` execution); Redesigned Settings with section navigation, campus-specific institutional profile saved to `campus_memberships`, and current-password reauthentication.
+- **Phase 10.9D:** Formatted print/PDF report header & breakdown summary tables in `AnalyticsClient`, Daily/Weekly/Monthly/Quarterly/Semester presets, and filter-consistent `/api/analytics/export`.
+- **Phase 10.10 (Final Verification):** All `lint`, `typecheck`, `test:run` (`9` files, `32` tests), `build` (`41` routes), `test:e2e` (`8/8`), `validate-msrit-dataset.mjs`, `verify-live-supabase.mjs` (`9/9`), `verify-phase9-live.mjs` (`4.7ms` theme DOM flip, `0` errors), `verify-phase8-e2e.mjs` (`1251ms` login->dashboard, `220ms` warm nav, `0` errors), and live Phase 10.10 feature checks passed.

@@ -1,5 +1,6 @@
 # CampusFix — Phase 10 Resume Checkpoint
 
 - **Current Branch:** `phase-10-refinement`
-- **Completed:** Phases 10.8–10.9D (Cleanup, Migration `0008`, 3-step reporting, Tech specialization/availability/workload ranking, Preventive Maintenance, Room Allocation CRUD/conflict detection, Bulk QR Sheet, Advanced Announcements, Redesigned Settings + Reauthentication, and Formatted PDF/CSV Reports).
-- **Next:** Phase 10.10 (Final regression unit tests, production build, Playwright E2E, live Supabase & multi-role E2E, and live verification of all Phase 10.9A–D features).
+- **Status:** **Phase 10 Complete (Phases 10.1–10.10 Verified)**.
+- **Production URL:** `http://localhost:3000` (`next start`, 41 compiled routes).
+- **Remaining External/Deployment Notes:** Public remote mobile QR scanning requires accessing via LAN IP or deploying with a public `NEXT_PUBLIC_APP_URL`; scheduled announcements and preventive due-reminders run on-demand via authenticated admin actions (`Process Scheduled & Expiry` / `Run Due Reminders`) with atomic duplicate-execution guards.
