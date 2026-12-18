@@ -16,17 +16,44 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const raw = searchParams.get("q")?.trim() ?? "";
   if (raw.length < 2) {
-    return NextResponse.json({ issues: [], buildings: [], locations: [], assets: [] });
+    return NextResponse.json({
+      issues: [],
+      buildings: [],
+      locations: [],
+      assets: [],
+      workOrders: [],
+    });
   }
 
   const safeQ = raw.replace(/[%_,()]/g, " ").trim();
   if (!safeQ) {
-    return NextResponse.json({ issues: [], buildings: [], locations: [], assets: [] });
+    return NextResponse.json({
+      issues: [],
+      buildings: [],
+      locations: [],
+      assets: [],
+      workOrders: [],
+    });
   }
 
   const isStaff = ctx.role === "ADMINISTRATOR" || ctx.role === "TECHNICIAN";
 
-  const [{ data: issues }, { data: buildings }, { data: locations }, { data: assets }] =
+  const workOrderPromise = isStaff
+    ? (() => {
+        let q = supabase
+          .from("work_orders")
+          .select("id, status, repair_notes, issues!inner(id, reference_code, title)")
+          .eq("campus_id", ctx.campus.id)
+          .order("created_at", { ascending: false })
+          .limit(12);
+        if (ctx.role === "TECHNICIAN") {
+          q = q.eq("technician_id", ctx.user.id);
+        }
+        return q;
+      })()
+    : Promise.resolve({ data: [] });
+
+  const [{ data: issues }, { data: buildings }, { data: locations }, { data: assets }, { data: wos }] =
     await Promise.all([
       supabase
         .from("issues")
@@ -56,12 +83,37 @@ export async function GET(request: Request) {
         .neq("status", "DECOMMISSIONED")
         .or(`asset_tag.ilike.%${safeQ}%,name.ilike.%${safeQ}%`)
         .limit(4),
+      workOrderPromise,
     ]);
 
   // Privacy-safe filtering: hide private residential room names from unrelated peers
   const safeLocations = (locations ?? []).filter(
     (loc) => !loc.is_private_residential || isStaff
   );
+
+  const lowerQ = safeQ.toLowerCase();
+  const matchedWorkOrders = (wos ?? [])
+    .map((rawWo) => {
+      const w = rawWo as unknown as {
+        id: string;
+        status: string;
+        repair_notes: string | null;
+        issues?: { id: string; reference_code: string; title: string } | null;
+      };
+      return {
+        id: w.id,
+        status: w.status,
+        reference_code: w.issues?.reference_code ?? "WO",
+        title: w.issues?.title ?? "Work Order",
+        repair_notes: w.repair_notes,
+      };
+    })
+    .filter((w) =>
+      `${w.reference_code} ${w.title} ${w.repair_notes ?? ""} ${w.status}`
+        .toLowerCase()
+        .includes(lowerQ)
+    )
+    .slice(0, 4);
 
   return NextResponse.json({
     issues: (issues ?? []).map((i) => ({
@@ -74,5 +126,6 @@ export async function GET(request: Request) {
     buildings: buildings ?? [],
     locations: safeLocations,
     assets: assets ?? [],
+    workOrders: matchedWorkOrders,
   });
 }

@@ -74,7 +74,14 @@ async function DashboardContent() {
   const isAdmin = session.role === "ADMINISTRATOR";
   const isTech = session.role === "TECHNICIAN";
 
-  const [{ data: announcements }, { data: allIssues }, buildingsRes, techWoRes] = await Promise.all([
+  const [
+    { data: announcements },
+    { data: allIssues },
+    buildingsRes,
+    techWoRes,
+    preventiveRes,
+    deptRes,
+  ] = await Promise.all([
     supabase
       .from("announcements")
       .select("id, title, body, severity, published_at")
@@ -102,7 +109,7 @@ async function DashboardContent() {
       ? (() => {
           let q = supabase
             .from("work_orders")
-            .select("id, status, issue_id, created_at, issues(id, reference_code, title, priority, status, sla_due_at)")
+            .select("id, status, department_id, issue_id, created_at, issues(id, reference_code, title, priority, status, sla_due_at)")
             .eq("campus_id", session.campus.id)
             .order("created_at", { ascending: false })
             .limit(100);
@@ -111,6 +118,23 @@ async function DashboardContent() {
           }
           return q;
         })()
+      : Promise.resolve({ data: [] }),
+    isAdmin
+      ? supabase
+          .from("preventive_schedules")
+          .select("id, title, next_due_date")
+          .eq("campus_id", session.campus.id)
+          .eq("is_active", true)
+          .order("next_due_date", { ascending: true })
+          .limit(4)
+      : Promise.resolve({ data: [] }),
+    isAdmin
+      ? supabase
+          .from("departments")
+          .select("id, code, name, kind")
+          .eq("campus_id", session.campus.id)
+          .neq("kind", "ACADEMIC")
+          .order("name")
       : Promise.resolve({ data: [] }),
   ]);
 
@@ -134,6 +158,7 @@ async function DashboardContent() {
   const workOrders = (techWoRes.data ?? []) as unknown as Array<{
     id: string;
     status: string;
+    department_id?: string | null;
     issue_id: string;
     created_at: string;
     issues?: {
@@ -144,6 +169,18 @@ async function DashboardContent() {
       status: IssueStatus;
       sla_due_at: string | null;
     } | null;
+  }>;
+
+  const upcomingPreventive = (preventiveRes.data ?? []) as Array<{
+    id: string;
+    title: string;
+    next_due_date: string;
+  }>;
+  const opsDepartments = (deptRes.data ?? []) as Array<{
+    id: string;
+    code: string;
+    name: string;
+    kind: string;
   }>;
 
   const isClosedLike = (s: IssueStatus) => s === "CLOSED" || s === "REJECTED" || s === "DUPLICATE";
@@ -579,6 +616,71 @@ async function DashboardContent() {
                     </Badge>
                   </Link>
                 ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {isAdmin && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center justify-between text-base">
+                  <span>Preventive &amp; Ops Workload</span>
+                  <Link href="/intelligence" className="text-xs font-medium text-emerald-500 hover:underline">
+                    Intelligence →
+                  </Link>
+                </CardTitle>
+                <CardDescription>
+                  Scheduled inspections &amp; maintenance department load
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                <div>
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Upcoming Preventive ({upcomingPreventive.length})
+                  </p>
+                  {upcomingPreventive.length === 0 ? (
+                    <p className="text-muted-foreground">
+                      No preventive schedules configured yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {upcomingPreventive.map((pm) => (
+                        <Link
+                          key={pm.id}
+                          href="/intelligence"
+                          className="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5 hover:bg-secondary/50"
+                        >
+                          <span className="truncate font-medium">{pm.title}</span>
+                          <Badge variant="secondary">{pm.next_due_date}</Badge>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {opsDepartments.length > 0 && (
+                  <div className="border-t border-border pt-2.5">
+                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Operations Departments
+                    </p>
+                    <div className="space-y-1">
+                      {opsDepartments.map((d) => {
+                        const activeCnt = workOrders.filter(
+                          (w) =>
+                            w.department_id === d.id &&
+                            ["PENDING_ACCEPTANCE", "ACCEPTED", "IN_PROGRESS"].includes(w.status)
+                        ).length;
+                        return (
+                          <div key={d.id} className="flex items-center justify-between text-[11px]">
+                            <span className="truncate">{d.name}</span>
+                            <span className="font-mono font-semibold text-emerald-500">
+                              {activeCnt} active
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

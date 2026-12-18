@@ -164,7 +164,9 @@ export function AppShell({
     buildings: Array<{ id: string; code: string; name: string }>;
     locations: Array<{ id: string; room_code: string; name: string; floor_label: string }>;
     assets: Array<{ id: string; asset_tag: string; name: string }>;
+    workOrders?: Array<{ id: string; reference_code: string; title: string; status: string }>;
   } | null>(null);
+  const [activeSearchIdx, setActiveSearchIdx] = React.useState(-1);
   const searchRef = React.useRef<HTMLDivElement>(null);
   const mounted = React.useSyncExternalStore(
     () => () => {},
@@ -204,8 +206,24 @@ export function AppShell({
 
   const permittedNav = NAV_ITEMS.filter((item) => item.roles.includes(session.role));
 
+  const flatSearchHrefs = React.useMemo(() => {
+    if (!searchResults) return [] as string[];
+    return [
+      ...searchResults.issues.map((i) => `/issues/${i.id}`),
+      ...(searchResults.workOrders ?? []).map(() => `/work-orders`),
+      ...searchResults.assets.map((a) => `/assets/${a.id}`),
+      ...searchResults.buildings.map((b) => `/issues?buildingId=${b.id}`),
+      ...searchResults.locations.map((l) => `/issues/new?locationId=${l.id}`),
+    ];
+  }, [searchResults]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    if (activeSearchIdx >= 0 && flatSearchHrefs[activeSearchIdx]) {
+      setSearchOpen(false);
+      router.push(flatSearchHrefs[activeSearchIdx]);
+      return;
+    }
     const q = searchQuery.trim();
     setSearchOpen(false);
     router.push(q ? `/issues?q=${encodeURIComponent(q)}` : "/issues");
@@ -471,9 +489,23 @@ export function AppShell({
                   type="search"
                   value={searchQuery}
                   onFocus={() => searchResults && setSearchOpen(true)}
+                  onKeyDown={(e) => {
+                    if (!searchOpen || flatSearchHrefs.length === 0) return;
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setActiveSearchIdx((i) => (i + 1) % flatSearchHrefs.length);
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setActiveSearchIdx((i) => (i <= 0 ? flatSearchHrefs.length - 1 : i - 1));
+                    } else if (e.key === "Escape") {
+                      setSearchOpen(false);
+                      setActiveSearchIdx(-1);
+                    }
+                  }}
                   onChange={(e) => {
                     const val = e.target.value;
                     setSearchQuery(val);
+                    setActiveSearchIdx(-1);
                     if (val.trim().length < 2) {
                       setSearchResults(null);
                       setSearching(false);
@@ -492,6 +524,7 @@ export function AppShell({
                   <p className="p-3 text-center text-muted-foreground">Searching…</p>
                 ) : !searchResults ||
                   (searchResults.issues.length === 0 &&
+                    (searchResults.workOrders?.length ?? 0) === 0 &&
                     searchResults.buildings.length === 0 &&
                     searchResults.locations.length === 0 &&
                     searchResults.assets.length === 0) ? (
@@ -505,12 +538,15 @@ export function AppShell({
                         <p className="px-2 py-1 text-[10px] font-semibold uppercase text-muted-foreground">
                           Issues
                         </p>
-                        {searchResults.issues.map((i) => (
+                        {searchResults.issues.map((i, idx) => (
                           <Link
                             key={i.id}
                             href={`/issues/${i.id}`}
                             onClick={() => setSearchOpen(false)}
-                            className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-secondary"
+                            className={cn(
+                              "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-secondary",
+                              activeSearchIdx === idx && "bg-secondary"
+                            )}
                           >
                             <span className="truncate font-medium">
                               <span className="font-mono text-emerald-500">{i.reference_code}</span>{" "}
@@ -518,6 +554,29 @@ export function AppShell({
                             </span>
                             <Badge variant="secondary" className="text-[10px]">
                               {i.status.replace(/_/g, " ")}
+                            </Badge>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                    {(searchResults.workOrders?.length ?? 0) > 0 && (
+                      <div>
+                        <p className="px-2 py-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                          Work Orders
+                        </p>
+                        {(searchResults.workOrders ?? []).map((w) => (
+                          <Link
+                            key={w.id}
+                            href="/work-orders"
+                            onClick={() => setSearchOpen(false)}
+                            className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-secondary"
+                          >
+                            <span className="truncate font-medium">
+                              <span className="font-mono text-emerald-500">{w.reference_code}</span>{" "}
+                              · {w.title}
+                            </span>
+                            <Badge variant="info" className="text-[10px]">
+                              {w.status.replace(/_/g, " ")}
                             </Badge>
                           </Link>
                         ))}
@@ -600,6 +659,7 @@ export function AppShell({
             </button>
 
             <NotificationBell
+              key={session.campus.id}
               userId={session.user.id}
               initialItems={session.initialNotifications}
               initialUnreadCount={session.initialUnreadCount}
