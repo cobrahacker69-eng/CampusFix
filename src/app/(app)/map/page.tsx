@@ -20,9 +20,10 @@ async function CampusMapContent() {
       .order("code"),
     supabase
       .from("locations")
-      .select("id, building_id, capacity")
+      .select("id, building_id, room_code, name, floor_label, capacity, is_private_residential")
       .eq("campus_id", session.campus.id)
-      .eq("is_active", true),
+      .eq("is_active", true)
+      .order("room_code"),
     supabase
       .from("issues")
       .select("id, building_id, status")
@@ -33,7 +34,11 @@ async function CampusMapContent() {
   const locs = (locations ?? []) as Array<{
     id: string;
     building_id: string;
+    room_code: string;
+    name: string;
+    floor_label: string;
     capacity: number | null;
+    is_private_residential: boolean;
   }>;
   const issues = (openIssues ?? []) as Array<{ id: string; building_id: string }>;
 
@@ -43,6 +48,15 @@ async function CampusMapContent() {
     return {
       ...b,
       registeredRooms: bLocs.length,
+      rooms: bLocs
+        .filter((l) => !l.is_private_residential)
+        .map((l) => ({
+          id: l.id,
+          room_code: l.room_code,
+          name: l.name,
+          floor_label: l.floor_label,
+          capacity: l.capacity,
+        })),
       documentedCapacityTotal:
         knownCaps.length > 0 ? knownCaps.reduce((sum, c) => sum + c, 0) : null,
       openIssues: issues.filter((i) => i.building_id === b.id).length,

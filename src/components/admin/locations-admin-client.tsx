@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Building2, CheckCircle2, MapPin, Pencil, Plus, QrCode, Search, UploadCloud, Wrench } from "lucide-react";
+import { CheckCircle2, Pencil, Plus, QrCode, Search, UploadCloud, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,10 @@ export function LocationsAdminClient({
   const [assets, setAssets] = React.useState(initialAssets);
   const [pendingRooms, setPendingRooms] = React.useState(initialPendingRooms);
   const [qrModal, setQrModal] = React.useState<{ token: string; label: string } | null>(null);
+  const [activeTab, setActiveTab] = React.useState<
+    "buildings" | "locations" | "assets" | "allocations" | "qr"
+  >("buildings");
+  const [addModal, setAddModal] = React.useState<"building" | "location" | "asset" | null>(null);
   const [filterText, setFilterText] = React.useState("");
   const [csvOpen, setCsvOpen] = React.useState(false);
   const [csvRaw, setCsvRaw] = React.useState(
@@ -357,216 +361,121 @@ export function LocationsAdminClient({
         </Card>
       )}
 
-      {/* Creation Forms */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Building2 className="h-4 w-4 text-emerald-500" />
-              Add Building
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={createBuilding} className="space-y-3">
-              <Input
-                placeholder="Code (e.g., ENG-B)"
-                value={bldCode}
-                onChange={(e) => setBldCode(e.target.value)}
-                required
-              />
-              <Input
-                placeholder="Building Name"
-                value={bldName}
-                onChange={(e) => setBldName(e.target.value)}
-                required
-              />
-              <Select value={bldType} onChange={(e) => setBldType(e.target.value)}>
-                <option value="ACADEMIC">Academic</option>
-                <option value="LABORATORY">Laboratory</option>
-                <option value="HOSTEL">Hostel</option>
-                <option value="ADMIN">Administration</option>
-                <option value="UTILITY">Utility</option>
-                <option value="COMMON">Common</option>
-              </Select>
-              <Button type="submit" size="sm" className="w-full">
-                <Plus className="h-3.5 w-3.5" />
-                Save Building
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <MapPin className="h-4 w-4 text-emerald-500" />
-              Add Room / Location
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={createLocation} className="space-y-3">
-              <Select value={locBldId} onChange={(e) => setLocBldId(e.target.value)}>
-                {buildings.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.code} · {b.name}
-                  </option>
-                ))}
-              </Select>
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  placeholder="Room Code"
-                  value={locRoom}
-                  onChange={(e) => setLocRoom(e.target.value)}
-                  required
-                />
-                <Input
-                  placeholder="Floor"
-                  value={locFloor}
-                  onChange={(e) => setLocFloor(e.target.value)}
-                  required
-                />
-              </div>
-              <Input
-                placeholder="Room / Location Name"
-                value={locName}
-                onChange={(e) => setLocName(e.target.value)}
-                required
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <Select value={locType} onChange={(e) => setLocType(e.target.value)}>
-                  <option value="CLASSROOM">Classroom</option>
-                  <option value="LAB">Laboratory</option>
-                  <option value="SEMINAR_HALL">Seminar Hall</option>
-                  <option value="AUDITORIUM">Auditorium</option>
-                  <option value="LIBRARY">Library</option>
-                  <option value="COMMON_AREA">Common Area</option>
-                  <option value="FACULTY_FACILITY">Faculty Facility</option>
-                  <option value="SPORTS_FACILITY">Sports Facility</option>
-                  <option value="CANTEEN">Canteen</option>
-                </Select>
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder="Capacity (optional)"
-                  value={locCapacity}
-                  onChange={(e) => setLocCapacity(e.target.value)}
-                />
-              </div>
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={locPrivate}
-                  onChange={(e) => setLocPrivate(e.target.checked)}
-                />
-                Private residential room (redact from peer views)
-              </label>
-              <Button type="submit" size="sm" className="w-full">
-                <Plus className="h-3.5 w-3.5" />
-                Save Location
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Wrench className="h-4 w-4 text-emerald-500" />
-              Register Asset
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={createAsset} className="space-y-3">
-              <Select value={assetLocId} onChange={(e) => setAssetLocId(e.target.value)}>
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.room_code} · {l.name}
-                  </option>
-                ))}
-              </Select>
-              <Input
-                placeholder="Asset Tag (e.g., AST-AC-102)"
-                value={assetTag}
-                onChange={(e) => setAssetTag(e.target.value)}
-                required
-              />
-              <Input
-                placeholder="Asset Name"
-                value={assetName}
-                onChange={(e) => setAssetName(e.target.value)}
-                required
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <Select value={assetCrit} onChange={(e) => setAssetCrit(e.target.value as IssuePriority)}>
-                  <option value="LOW">Low Criticality</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="HIGH">High</option>
-                  <option value="CRITICAL">Critical</option>
-                </Select>
-                <Select value={assetCatId} onChange={(e) => setAssetCatId(e.target.value)}>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <Button type="submit" size="sm" className="w-full">
-                <Plus className="h-3.5 w-3.5" />
-                Register Asset
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+      {/* Summary Strip & Tab Navigation */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {(
+          [
+            { key: "buildings", label: "Buildings", count: buildings.length },
+            { key: "locations", label: "Rooms & Facilities", count: locations.length },
+            { key: "assets", label: "Assets", count: assets.length },
+            { key: "allocations", label: "Allocations", count: allocations.length },
+            { key: "qr", label: "QR Tags", count: locations.length + assets.length },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.key}
+            onClick={() => setActiveTab(tab.key)}
+            className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+              activeTab === tab.key
+                ? "border-emerald-500 bg-emerald-500/10"
+                : "border-border bg-card hover:bg-secondary/50"
+            }`}
+          >
+            <div className="text-[11px] font-medium text-muted-foreground">{tab.label}</div>
+            <div className="mt-1 text-xl font-bold tracking-tight">{tab.count}</div>
+          </button>
+        ))}
       </div>
 
-      {/* Buildings Directory */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Buildings ({visibleBuildings.length})</CardTitle>
-          <CardDescription>Edit building metadata or safely archive unused wings</CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleBuildings.map((b) => (
-            <div
-              key={b.id}
-              className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono font-semibold text-emerald-500">{b.code}</span>
-                  {!b.is_active && <Badge variant="secondary">Archived</Badge>}
-                </div>
-                <p className="truncate font-medium">{b.name}</p>
-                <p className="text-muted-foreground">{b.building_type}</p>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setEditItem({ kind: "building", data: b })}
-                aria-label={`Edit ${b.code}`}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      {/* Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setAddModal("building")}>
+            <Plus className="h-3.5 w-3.5" />
+            Add Building
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setAddModal("location")}>
+            <Plus className="h-3.5 w-3.5" />
+            Add Room
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setAddModal("asset")}>
+            <Plus className="h-3.5 w-3.5" />
+            Register Asset
+          </Button>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          Showing {activeTab === "buildings" ? visibleBuildings.length : activeTab === "locations" ? visibleLocations.length : activeTab === "assets" ? visibleAssets.length : activeTab === "allocations" ? allocations.length : visibleLocations.length + visibleAssets.length} item(s)
+        </span>
+      </div>
 
-      {/* Locations & Assets QR Directory */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {/* Buildings Tab */}
+      {activeTab === "buildings" && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Registered Locations ({visibleLocations.length})</CardTitle>
-            <CardDescription>Click QR to preview &amp; download printable tags</CardDescription>
+            <CardTitle className="text-base">Buildings ({visibleBuildings.length})</CardTitle>
+            <CardDescription>
+              Edit building metadata, verified coordinates, or safely archive unused wings.
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleBuildings.map((b) => {
+              const roomCount = locations.filter((l) => l.building_id === b.id).length;
+              return (
+                <div
+                  key={b.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-semibold text-emerald-500">{b.code}</span>
+                      {!b.is_active && <Badge variant="secondary">Archived</Badge>}
+                      {b.latitude != null && b.longitude != null && (
+                        <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                          Mapped
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="truncate font-medium">{b.name}</p>
+                    <p className="text-muted-foreground">
+                      {b.building_type} · {roomCount} room(s)
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setEditItem({ kind: "building", data: b })}
+                    aria-label={`Edit ${b.code}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Rooms & Facilities Tab */}
+      {activeTab === "locations" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Registered Rooms &amp; Facilities ({visibleLocations.length})
+            </CardTitle>
+            <CardDescription>
+              Edit room metadata, verified capacities, or open printable QR tags.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {visibleLocations.map((loc) => (
               <div
                 key={loc.id}
                 className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
               >
-                <div>
+                <div className="min-w-0">
                   <span className="font-mono font-semibold text-emerald-500">{loc.room_code}</span>{" "}
                   · <span className="font-medium">{loc.name}</span>
                   {!loc.is_active && (
@@ -580,7 +489,7 @@ export function LocationsAdminClient({
                     {loc.is_private_residential ? " · Privacy Restricted" : ""}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Button
                     size="sm"
                     variant="outline"
@@ -604,59 +513,355 @@ export function LocationsAdminClient({
             ))}
           </CardContent>
         </Card>
+      )}
 
+      {/* Assets Tab */}
+      {activeTab === "assets" && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Tracked Assets ({visibleAssets.length})</CardTitle>
-            <CardDescription>Equipment with maintenance history &amp; QR tags</CardDescription>
+            <CardDescription>Equipment inventory with maintenance history &amp; QR tags</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {visibleAssets.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border py-10 px-4 text-center">
+                <Wrench className="mx-auto h-7 w-7 text-muted-foreground" />
+                <p className="mt-2 text-sm font-medium">No equipment assets registered yet</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  CampusFix never fabricates MSRIT equipment records. Register projectors, lab
+                  workstations, or AC units as they are verified.
+                </p>
+                <Button size="sm" className="mt-4" onClick={() => setAddModal("asset")}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Register First Asset
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                {visibleAssets.map((asset) => (
+                  <div
+                    key={asset.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
+                  >
+                    <div>
+                      <Link
+                        href={`/assets/${asset.id}`}
+                        className="font-mono font-semibold text-emerald-500 hover:underline"
+                      >
+                        {asset.asset_tag}
+                      </Link>{" "}
+                      · <span className="font-medium">{asset.name}</span>
+                      <div className="mt-0.5 flex items-center gap-2">
+                        <Badge variant="secondary">{asset.criticality}</Badge>
+                        <span className="text-muted-foreground">{asset.status}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setEditItem({ kind: "asset", data: asset })}
+                        aria-label={`Edit ${asset.asset_tag}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setQrModal({
+                            token: asset.qr_token,
+                            label: `${asset.asset_tag} · ${asset.name}`,
+                          })
+                        }
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                        QR
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Room Allocations Tab */}
+      {activeTab === "allocations" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Published Term Room Allocations ({allocations.length})
+            </CardTitle>
+            <CardDescription>
+              Published department-to-room assignments (not real-time live occupancy).
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {visibleAssets.map((asset) => (
-              <div
-                key={asset.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
-              >
-                <div>
-                  <Link
-                    href={`/assets/${asset.id}`}
-                    className="font-mono font-semibold text-emerald-500 hover:underline"
-                  >
-                    {asset.asset_tag}
-                  </Link>{" "}
-                  · <span className="font-medium">{asset.name}</span>
-                  <div className="mt-0.5 flex items-center gap-2">
-                    <Badge variant="secondary">{asset.criticality}</Badge>
-                    <span className="text-muted-foreground">{asset.status}</span>
+            {allocations.length === 0 ? (
+              <p className="py-8 text-center text-xs text-muted-foreground">
+                No room allocations recorded for this campus yet.
+              </p>
+            ) : (
+              allocations.map((alloc) => (
+                <div
+                  key={alloc.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
+                >
+                  <div>
+                    <span className="font-mono font-semibold text-emerald-500">
+                      {alloc.locations?.room_code ?? "Room"}
+                    </span>{" "}
+                    · <span className="font-medium">{alloc.locations?.name}</span>
+                    <p className="text-muted-foreground">
+                      {alloc.departments?.code} · {alloc.departments?.name}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary">{alloc.academic_term}</Badge>
+                    <Badge variant="info">{alloc.section_label}</Badge>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setEditItem({ kind: "asset", data: asset })}
-                    aria-label={`Edit ${asset.asset_tag}`}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setQrModal({
-                        token: asset.qr_token,
-                        label: `${asset.asset_tag} · ${asset.name}`,
-                      })
-                    }
-                  >
-                    <QrCode className="h-3.5 w-3.5" />
-                    QR
-                  </Button>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* QR Management Tab */}
+      {activeTab === "qr" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              QR Tag Directory ({visibleLocations.length + visibleAssets.length})
+            </CardTitle>
+            <CardDescription>
+              Preview, download PNG/SVG, print labels, or test QR routing destinations.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleLocations.map((loc) => (
+              <div
+                key={`qr-loc-${loc.id}`}
+                className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-mono font-semibold text-emerald-500">
+                    {loc.room_code}
+                  </p>
+                  <p className="truncate font-medium">{loc.name}</p>
+                  <p className="text-muted-foreground">Location Tag</p>
                 </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setQrModal({ token: loc.qr_token, label: `${loc.room_code} · ${loc.name}` })
+                  }
+                >
+                  <QrCode className="h-3.5 w-3.5" />
+                  Open QR
+                </Button>
+              </div>
+            ))}
+            {visibleAssets.map((asset) => (
+              <div
+                key={`qr-ast-${asset.id}`}
+                className="flex items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-mono font-semibold text-emerald-500">
+                    {asset.asset_tag}
+                  </p>
+                  <p className="truncate font-medium">{asset.name}</p>
+                  <p className="text-muted-foreground">Asset Tag</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setQrModal({
+                      token: asset.qr_token,
+                      label: `${asset.asset_tag} · ${asset.name}`,
+                    })
+                  }
+                >
+                  <QrCode className="h-3.5 w-3.5" />
+                  Open QR
+                </Button>
               </div>
             ))}
           </CardContent>
         </Card>
-      </div>
+      )}
+
+      {/* Add Building / Room / Asset Dialog */}
+      <Dialog
+        open={addModal !== null}
+        onOpenChange={(o) => !o && setAddModal(null)}
+        title={
+          addModal === "building"
+            ? "Add Campus Building"
+            : addModal === "location"
+              ? "Add Room or Facility"
+              : "Register Equipment Asset"
+        }
+      >
+        {addModal === "building" && (
+          <form
+            onSubmit={async (e) => {
+              await createBuilding(e);
+              setAddModal(null);
+            }}
+            className="space-y-3"
+          >
+            <Input
+              placeholder="Code (e.g., ENG-B)"
+              value={bldCode}
+              onChange={(e) => setBldCode(e.target.value)}
+              required
+            />
+            <Input
+              placeholder="Building Name"
+              value={bldName}
+              onChange={(e) => setBldName(e.target.value)}
+              required
+            />
+            <Select value={bldType} onChange={(e) => setBldType(e.target.value)}>
+              <option value="ACADEMIC">Academic</option>
+              <option value="LABORATORY">Laboratory</option>
+              <option value="HOSTEL">Hostel</option>
+              <option value="ADMIN">Administration</option>
+              <option value="UTILITY">Utility</option>
+              <option value="COMMON">Common</option>
+            </Select>
+            <Button type="submit" size="sm" className="w-full">
+              <Plus className="h-3.5 w-3.5" />
+              Save Building
+            </Button>
+          </form>
+        )}
+
+        {addModal === "location" && (
+          <form
+            onSubmit={async (e) => {
+              await createLocation(e);
+              setAddModal(null);
+            }}
+            className="space-y-3"
+          >
+            <Select value={locBldId} onChange={(e) => setLocBldId(e.target.value)}>
+              {buildings.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} · {b.name}
+                </option>
+              ))}
+            </Select>
+            <div className="grid grid-cols-2 gap-2">
+              <Input
+                placeholder="Room Code"
+                value={locRoom}
+                onChange={(e) => setLocRoom(e.target.value)}
+                required
+              />
+              <Input
+                placeholder="Floor"
+                value={locFloor}
+                onChange={(e) => setLocFloor(e.target.value)}
+                required
+              />
+            </div>
+            <Input
+              placeholder="Room / Location Name"
+              value={locName}
+              onChange={(e) => setLocName(e.target.value)}
+              required
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Select value={locType} onChange={(e) => setLocType(e.target.value)}>
+                <option value="CLASSROOM">Classroom</option>
+                <option value="LAB">Laboratory</option>
+                <option value="SEMINAR_HALL">Seminar Hall</option>
+                <option value="AUDITORIUM">Auditorium</option>
+                <option value="LIBRARY">Library</option>
+                <option value="COMMON_AREA">Common Area</option>
+                <option value="FACULTY_FACILITY">Faculty Facility</option>
+                <option value="SPORTS_FACILITY">Sports Facility</option>
+                <option value="CANTEEN">Canteen</option>
+              </Select>
+              <Input
+                type="number"
+                min={1}
+                placeholder="Capacity (optional)"
+                value={locCapacity}
+                onChange={(e) => setLocCapacity(e.target.value)}
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={locPrivate}
+                onChange={(e) => setLocPrivate(e.target.checked)}
+              />
+              Private residential room (redact from peer views)
+            </label>
+            <Button type="submit" size="sm" className="w-full">
+              <Plus className="h-3.5 w-3.5" />
+              Save Location
+            </Button>
+          </form>
+        )}
+
+        {addModal === "asset" && (
+          <form
+            onSubmit={async (e) => {
+              await createAsset(e);
+              setAddModal(null);
+            }}
+            className="space-y-3"
+          >
+            <Select value={assetLocId} onChange={(e) => setAssetLocId(e.target.value)}>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.room_code} · {l.name}
+                </option>
+              ))}
+            </Select>
+            <Input
+              placeholder="Asset Tag (e.g., AST-AC-102)"
+              value={assetTag}
+              onChange={(e) => setAssetTag(e.target.value)}
+              required
+            />
+            <Input
+              placeholder="Asset Name"
+              value={assetName}
+              onChange={(e) => setAssetName(e.target.value)}
+              required
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Select value={assetCrit} onChange={(e) => setAssetCrit(e.target.value as IssuePriority)}>
+                <option value="LOW">Low Criticality</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="CRITICAL">Critical</option>
+              </Select>
+              <Select value={assetCatId} onChange={(e) => setAssetCatId(e.target.value)}>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <Button type="submit" size="sm" className="w-full">
+              <Plus className="h-3.5 w-3.5" />
+              Register Asset
+            </Button>
+          </form>
+        )}
+      </Dialog>
 
       <Dialog
         open={editItem !== null}

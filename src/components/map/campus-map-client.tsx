@@ -6,13 +6,18 @@ import Link from "next/link";
 import { useTheme } from "next-themes";
 import {
   Building2,
+  Compass,
   ExternalLink,
   FilePlus2,
   MapPin,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
   Search,
   ShieldCheck,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/primitives";
@@ -52,6 +57,9 @@ export function CampusMapClient({
   const { resolvedTheme } = useTheme();
   const [search, setSearch] = React.useState("");
   const [facilityType, setFacilityType] = React.useState("");
+  const [fitCampusTick, setFitCampusTick] = React.useState(0);
+  const [resetViewTick, setResetViewTick] = React.useState(0);
+  const [isFullscreen, setIsFullscreen] = React.useState(false);
   const [selectedId, setSelectedId] = React.useState<string | null>(
     buildings.find((b) => b.latitude != null && b.longitude != null)?.id ?? buildings[0]?.id ?? null
   );
@@ -119,7 +127,65 @@ export function CampusMapClient({
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Map + Selected Building Card */}
-        <div className="space-y-4 lg:col-span-8">
+        <div className={`space-y-4 ${isFullscreen ? "lg:col-span-12" : "lg:col-span-8"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />0 open
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                1–2 open
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+                3+ open
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <span className="h-2.5 w-2.5 rounded-sm border border-emerald-500 bg-emerald-500/15" />
+                Campus Boundary
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setFitCampusTick((t) => t + 1)}
+              >
+                <Compass className="h-3.5 w-3.5" />
+                Fit Campus
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setResetViewTick((t) => t + 1)}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setIsFullscreen((f) => !f)}
+              >
+                {isFullscreen ? (
+                  <>
+                    <Minimize2 className="h-3.5 w-3.5" />
+                    Exit Fullscreen
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    Fullscreen
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+
           <LeafletMapInner
             centerLat={centerLat}
             centerLon={centerLon}
@@ -128,6 +194,9 @@ export function CampusMapClient({
             selectedId={selectedId}
             onSelect={setSelectedId}
             isDark={resolvedTheme === "dark"}
+            fitCampusTick={fitCampusTick}
+            resetViewTick={resetViewTick}
+            isFullscreen={isFullscreen}
           />
           <p className="text-[11px] text-muted-foreground">
             Only buildings with verified OpenStreetMap coordinates are plotted as map markers.
@@ -210,6 +279,39 @@ export function CampusMapClient({
                     </a>
                   )}
                 </div>
+
+                {selected.rooms && selected.rooms.length > 0 && (
+                  <div className="border-t border-border pt-3">
+                    <p className="mb-2 text-xs font-semibold text-foreground">
+                      Registered Rooms &amp; Facilities ({selected.rooms.length})
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {selected.rooms.map((rm) => (
+                        <div
+                          key={rm.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-2 text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">
+                              <span className="font-mono text-emerald-500">{rm.room_code}</span> ·{" "}
+                              {rm.name}
+                            </p>
+                            <p className="text-muted-foreground">
+                              {rm.floor_label} ·{" "}
+                              {rm.capacity != null ? `${rm.capacity} seats` : "Capacity unverified"}
+                            </p>
+                          </div>
+                          <Link
+                            href={`/issues/new?buildingId=${selected.id}&locationId=${rm.id}`}
+                            className="shrink-0 rounded border border-border px-2 py-1 text-[10px] font-medium hover:bg-secondary"
+                          >
+                            Report
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}
