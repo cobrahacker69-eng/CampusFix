@@ -64,6 +64,7 @@ async function AnalyticsContent() {
 
   return (
     <AnalyticsClient
+      campusName={session.campus.name}
       issues={mapped}
       buildings={(buildings ?? []) as Building[]}
       categories={(categories ?? []) as IssueCategory[]}
