@@ -35,6 +35,32 @@ fs.mkdirSync(screenshotDir, { recursive: true });
 let userId = null;
 let createdIssueId = null;
 
+async function cleanupFixtures() {
+  if (createdIssueId) {
+    const id = createdIssueId;
+    createdIssueId = null;
+    try {
+      await admin.from("issues").delete().eq("id", id);
+    } catch {}
+  }
+  if (userId) {
+    const uid = userId;
+    userId = null;
+    try {
+      await admin.auth.admin.deleteUser(uid);
+    } catch {}
+  }
+}
+
+process.on("SIGINT", async () => {
+  await cleanupFixtures();
+  process.exit(130);
+});
+process.on("SIGTERM", async () => {
+  await cleanupFixtures();
+  process.exit(143);
+});
+
 async function main() {
   const [{ data: msrit }, { data: northbridge }] = await Promise.all([
     admin.from("campuses").select("id").eq("slug", "msrit-bengaluru").single(),

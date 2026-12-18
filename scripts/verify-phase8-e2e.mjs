@@ -41,6 +41,28 @@ const VALID_PNG = Buffer.from(
 const createdUserIds = [];
 const createdIssueIds = [];
 
+async function cleanupFixtures() {
+  for (const id of createdIssueIds.splice(0)) {
+    try {
+      await admin.from("issues").delete().eq("id", id);
+    } catch {}
+  }
+  for (const uid of createdUserIds.splice(0)) {
+    try {
+      await admin.auth.admin.deleteUser(uid);
+    } catch {}
+  }
+}
+
+process.on("SIGINT", async () => {
+  await cleanupFixtures();
+  process.exit(130);
+});
+process.on("SIGTERM", async () => {
+  await cleanupFixtures();
+  process.exit(143);
+});
+
 async function makeUser(prefix, role, campusId, fullName) {
   const email = `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}@campusfix.test`;
   const password = `Pass!${crypto.randomBytes(6).toString("hex")}A1`;
