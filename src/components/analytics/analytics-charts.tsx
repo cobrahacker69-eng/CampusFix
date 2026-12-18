@@ -18,11 +18,13 @@ export function AnalyticsCharts({
   byCategory,
   byBuilding,
   byStatus,
+  byPriority = [],
   dailyTrend,
 }: {
   byCategory: Array<{ name: string; count: number }>;
   byBuilding: Array<{ name: string; count: number }>;
   byStatus: Array<{ name: string; count: number }>;
+  byPriority?: Array<{ name: string; count: number }>;
   dailyTrend: Array<{ date: string; reports: number }>;
 }) {
   const { resolvedTheme } = useTheme();
@@ -119,6 +121,26 @@ export function AnalyticsCharts({
           </ResponsiveContainer>
         </CardContent>
       </Card>
+
+      {byPriority.length > 0 && (
+        <Card className="lg:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Priority Distribution</CardTitle>
+            <CardDescription>Severity breakdown across filtered reports</CardDescription>
+          </CardHeader>
+          <CardContent className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={byPriority}>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                <XAxis dataKey="name" tick={axisTick} stroke={gridStroke} />
+                <YAxis allowDecimals={false} tick={axisTick} stroke={gridStroke} />
+                <Tooltip contentStyle={tooltipStyle} cursor={barCursor} />
+                <Bar dataKey="count" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={52} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

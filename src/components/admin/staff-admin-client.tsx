@@ -36,6 +36,7 @@ export function StaffAdminClient({
   const [members, setMembers] = React.useState(initialMembers);
   const [savingId, setSavingId] = React.useState<string | null>(null);
   const [roleFilter, setRoleFilter] = React.useState<string>("ALL");
+  const [deptFilter, setDeptFilter] = React.useState<string>("");
   const [search, setSearch] = React.useState("");
 
   const filteredMembers = React.useMemo(() => {
@@ -49,13 +50,14 @@ export function StaffAdminClient({
       ) {
         return false;
       }
+      if (deptFilter && m.department_id !== deptFilter) return false;
       if (q) {
         const hay = `${m.profiles?.full_name ?? ""} ${m.profiles?.email ?? ""} ${m.profiles?.enrollment_or_employee_id ?? ""} ${m.profiles?.academic_department ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [members, roleFilter, search]);
+  }, [members, roleFilter, deptFilter, search]);
 
   const updateMembership = async (
     id: string,
@@ -129,12 +131,27 @@ export function StaffAdminClient({
               </CardTitle>
               <CardDescription>All role changes are recorded in audit_logs.</CardDescription>
             </div>
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, email, ID, or department…"
-              className="sm:w-64"
-            />
+            <div className="flex flex-wrap gap-2">
+              <Select
+                value={deptFilter}
+                onChange={(e) => setDeptFilter(e.target.value)}
+                aria-label="Filter members by department"
+                className="sm:w-48 text-xs"
+              >
+                <option value="">All Departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.code} · {d.name}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name, email, ID, or department…"
+                className="sm:w-64"
+              />
+            </div>
           </div>
           <div className="flex flex-wrap gap-1.5 pt-2">
             {(["ALL", "ADMINISTRATOR", "TECHNICIAN", "FACULTY", "STUDENT", "INACTIVE"] as const).map(
@@ -176,6 +193,9 @@ export function StaffAdminClient({
                       <Badge variant={m.is_active ? "default" : "danger"}>
                         {m.is_active ? "Active" : "Suspended"}
                       </Badge>
+                      {(!m.profiles?.full_name || !m.profiles?.enrollment_or_employee_id) && (
+                        <Badge variant="secondary">Incomplete Profile</Badge>
+                      )}
                       {isTestFixture && <Badge variant="warning">Test Fixture</Badge>}
                     </div>
                     <p className="text-xs text-muted-foreground">

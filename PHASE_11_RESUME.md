@@ -2,6 +2,6 @@
 
 - **Current Branch:** `phase-11-product-polish`
 - **Completed:**
-  - Phases 11.1–11.3: Backend audit, Design tokens, `/api/search` workOrders, campus-keyed NotificationBell, Executive Admin Dashboard, Advanced MSRIT Campus Map (`5` info layers, tile switcher, room/allocation explorer).
-  - Phase 11.4: Issue Directory date/sort/reset filters (`/api/issues`), 3-step Report Issue room search & drag-and-drop photo upload, CSV Template download & pre-import preview, Work Orders search & status filter (`lint`, `typecheck`, `32/32` passed).
-- **Next:** Phase 11.5 (Analytics priority breakdown, filter & metric definitions) + Phase 11.6 (Staff department filter & completeness badge, Notification Today/Earlier grouping).
+  - Phases 11.1–11.4: Audit, Design tokens, AppShell/Search/Dashboard, Advanced MSRIT Campus Map (`5` layers, tile switcher, room explorer), Issues date/sort/reset filters, 3-step drag-drop reporting, CSV template & preview, Work Orders search/filter.
+  - Phases 11.5–11.6: Analytics Priority Distribution chart & filter + CSV parity, Staff department filter & completeness badge, Notification Center Today/Earlier IST grouping & type badges (`lint`, `typecheck`, `32/32` passed).
+- **Next:** Phase 11.7 (`/api/cron/process-schedules` with `CRON_SECRET` constant-time auth + `vercel.json` + Phase 11 unit tests) and Phase 11.8 (Final build, E2E, live verification, screenshots, performance benchmark, and acceptance report).

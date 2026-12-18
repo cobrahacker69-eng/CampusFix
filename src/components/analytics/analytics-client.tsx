@@ -53,6 +53,7 @@ export function AnalyticsClient({
   const [days, setDays] = React.useState<string>("30");
   const [buildingId, setBuildingId] = React.useState<string>("");
   const [categoryId, setCategoryId] = React.useState<string>("");
+  const [priorityFilter, setPriorityFilter] = React.useState<string>("");
   const nowMs = React.useMemo(() => new Date(generatedAtIso).getTime(), [generatedAtIso]);
 
   const filtered = React.useMemo(() => {
@@ -63,9 +64,17 @@ export function AnalyticsClient({
       }
       if (buildingId && i.building_id !== buildingId) return false;
       if (categoryId && i.category_id !== categoryId) return false;
+      if (priorityFilter && i.priority !== priorityFilter) return false;
       return true;
     });
-  }, [issues, days, buildingId, categoryId, nowMs]);
+  }, [issues, days, buildingId, categoryId, priorityFilter, nowMs]);
+
+  const byPriority = React.useMemo(() => {
+    const order = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
+    const map = new Map<string, number>();
+    for (const i of filtered) map.set(i.priority, (map.get(i.priority) ?? 0) + 1);
+    return order.filter((p) => map.has(p)).map((name) => ({ name, count: map.get(name) ?? 0 }));
+  }, [filtered]);
 
   const byCategory = React.useMemo(() => {
     const map = new Map<string, number>();
@@ -148,7 +157,9 @@ export function AnalyticsClient({
           <a
             href={`/api/analytics/export?days=${days === "all" ? 0 : days}${
               buildingId ? `&buildingId=${encodeURIComponent(buildingId)}` : ""
-            }${categoryId ? `&categoryId=${encodeURIComponent(categoryId)}` : ""}`}
+            }${categoryId ? `&categoryId=${encodeURIComponent(categoryId)}` : ""}${
+              priorityFilter ? `&priority=${encodeURIComponent(priorityFilter)}` : ""
+            }`}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium hover:bg-secondary"
           >
             <Download className="h-3.5 w-3.5" />
@@ -187,7 +198,7 @@ export function AnalyticsClient({
 
       {/* Filters */}
       <Card className="no-print">
-        <CardContent className="grid grid-cols-1 gap-3 pt-5 sm:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-3 pt-5 sm:grid-cols-2 lg:grid-cols-4">
           <Select value={days} onChange={(e) => setDays(e.target.value)} aria-label="Date range">
             <option value="1">Daily (Last 24 hours)</option>
             <option value="7">Weekly (Last 7 days)</option>
@@ -219,6 +230,17 @@ export function AnalyticsClient({
                 {c.name} — {c.subcategory}
               </option>
             ))}
+          </Select>
+          <Select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            aria-label="Filter priority"
+          >
+            <option value="">All Priorities</option>
+            <option value="CRITICAL">Critical</option>
+            <option value="HIGH">High</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="LOW">Low</option>
           </Select>
         </CardContent>
       </Card>
@@ -292,6 +314,7 @@ export function AnalyticsClient({
             byCategory={byCategory}
             byBuilding={byBuilding}
             byStatus={byStatus}
+            byPriority={byPriority}
             dailyTrend={dailyTrend}
           />
           <div className="hidden print:block space-y-4 pt-4 text-xs">

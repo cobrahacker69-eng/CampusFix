@@ -17,6 +17,7 @@ export async function GET(request: Request) {
   const days = Number(searchParams.get("days") ?? 30);
   const buildingId = searchParams.get("buildingId")?.trim() || "";
   const categoryId = searchParams.get("categoryId")?.trim() || "";
+  const priority = searchParams.get("priority")?.trim() || "";
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   let query = supabase
@@ -37,6 +38,9 @@ export async function GET(request: Request) {
   }
   if (UUID_RE.test(categoryId)) {
     query = query.eq("category_id", categoryId);
+  }
+  if (["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(priority)) {
+    query = query.eq("priority", priority);
   }
 
   const { data, error } = await query;
