@@ -23,6 +23,8 @@ export type WorkOrderStatus =
 
 export type ClosureType = "VERIFIED_BY_REPORTER" | "ADMIN_CLOSED";
 
+export type TechnicianAvailability = "AVAILABLE" | "BUSY" | "ON_LEAVE" | "OFF_DUTY";
+
 export interface Campus {
   id: string;
   name: string;
@@ -66,6 +68,11 @@ export interface CampusMembership {
   role: UserRole;
   department_id: string | null;
   is_active: boolean;
+  specialization?: string | null;
+  availability_status?: TechnicianAvailability;
+  campus_identifier?: string | null;
+  campus_department?: string | null;
+  campus_academic_year?: string | null;
   campus?: Campus;
 }
 

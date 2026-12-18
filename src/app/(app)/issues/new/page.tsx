@@ -55,6 +55,9 @@ async function NewIssueContent({ searchParams }: NewIssuePageProps) {
         </p>
       </div>
       <IssueReportForm
+        userId={session.user.id}
+        campusId={session.campus.id}
+        campusName={session.campus.name}
         buildings={(buildings ?? []) as Building[]}
         locations={(locations ?? []) as CampusLocation[]}
         assets={(assets ?? []) as Asset[]}
