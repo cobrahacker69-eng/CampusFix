@@ -24,6 +24,8 @@ export async function GET(request: Request) {
   const categoryId = searchParams.get("categoryId")?.trim() ?? "";
   const buildingId = searchParams.get("buildingId")?.trim() ?? "";
   const scope = searchParams.get("scope") ?? "all";
+  const days = Number(searchParams.get("days") ?? 0);
+  const sort = searchParams.get("sort") ?? "newest";
   const page = Math.max(1, Number(searchParams.get("page") ?? 1));
   const pageSize = Math.min(50, Math.max(5, Number(searchParams.get("pageSize") ?? 15)));
   const from = (page - 1) * pageSize;
@@ -35,9 +37,21 @@ export async function GET(request: Request) {
       "id, reference_code, title, status, priority, confirmation_count, safety_flagged, is_privacy_restricted, floor_label, sla_due_at, created_at, reporter_id, building_id, category_id, location_id, asset_id, buildings(name, code), issue_categories(name, subcategory), locations(room_code, name, is_private_residential)",
       { count: "exact" }
     )
-    .eq("campus_id", ctx.campus.id)
-    .order("created_at", { ascending: false })
-    .range(from, to);
+    .eq("campus_id", ctx.campus.id);
+
+  if (sort === "oldest") {
+    query = query.order("created_at", { ascending: true });
+  } else if (sort === "confirmations") {
+    query = query.order("confirmation_count", { ascending: false }).order("created_at", { ascending: false });
+  } else {
+    query = query.order("created_at", { ascending: false });
+  }
+
+  query = query.range(from, to);
+
+  if (Number.isFinite(days) && days > 0) {
+    query = query.gte("created_at", new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString());
+  }
 
   if (scope === "mine") {
     query = query.eq("reporter_id", ctx.user.id);

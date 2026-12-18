@@ -1270,45 +1270,40 @@ export function LocationsAdminClient({
               ))}
             </div>
           )}
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setCsvOpen(false)}>
-              Cancel
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
-              disabled={csvSubmitting || parsedCsvPreview.length === 0}
-              onClick={() => void handleCsvImport()}
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                const blob = new Blob(
+                  ["buildingCode,roomCode,name,floorLabel,locationType,capacity\nAPEX,AB701,Classroom AB701,7th Floor,CLASSROOM,60\n"],
+                  { type: "text/csv;charset=utf-8" }
+                );
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "campusfix-rooms-template.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
             >
-              {csvSubmitting ? "Importing…" : `Import ${parsedCsvPreview.length} Row(s)`}
+              Download Template CSV
             </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setCsvOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={csvSubmitting || parsedCsvPreview.length === 0}
+                onClick={() => void handleCsvImport()}
+              >
+              {csvSubmitting ? "Importing…" : `Import ${parsedCsvPreview.length} Row(s)`}
+              </Button>
+            </div>
           </div>
         </div>
       </Dialog>
-
-      {allocations.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              Term-Specific Room Allocations ({allocations.length})
-            </CardTitle>
-            <CardDescription>
-              Published timetable allocations (does not represent real-time room occupancy)
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {allocations.map((a) => (
-              <div key={a.id} className="rounded-lg border border-border p-3 text-xs">
-                <div className="font-mono font-semibold text-emerald-500">
-                  {a.locations?.room_code}
-                </div>
-                <p className="font-medium">{a.departments?.name ?? a.section_label}</p>
-                <p className="text-muted-foreground">
-                  {a.academic_term} · {a.section_label}
-                </p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
 
       <Dialog
         open={qrModal !== null}

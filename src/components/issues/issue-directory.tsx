@@ -62,16 +62,19 @@ export function IssueDirectory({
   const [priority, setPriority] = React.useState(initialPriority);
   const [buildingId, setBuildingId] = React.useState(initialBuildingId);
   const [categoryId, setCategoryId] = React.useState("");
+  const [days, setDays] = React.useState("");
+  const [sort, setSort] = React.useState("newest");
 
   const queryKey = React.useMemo(() => {
-    const params = new URLSearchParams({ page: String(page), pageSize: "12", scope });
+    const params = new URLSearchParams({ page: String(page), pageSize: "12", scope, sort });
     if (q.trim()) params.set("q", q.trim());
     if (status) params.set("status", status);
     if (priority) params.set("priority", priority);
     if (buildingId) params.set("buildingId", buildingId);
     if (categoryId) params.set("categoryId", categoryId);
+    if (days) params.set("days", days);
     return params.toString();
-  }, [page, scope, q, status, priority, buildingId, categoryId]);
+  }, [page, scope, q, status, priority, buildingId, categoryId, days, sort]);
 
   React.useEffect(() => {
     let active = true;
@@ -189,7 +192,7 @@ export function IssueDirectory({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Filter className="h-3.5 w-3.5" />
               <Select
                 value={categoryId}
@@ -197,7 +200,7 @@ export function IssueDirectory({
                   setPage(1);
                   setCategoryId(e.target.value);
                 }}
-                className="h-8 w-56 text-xs"
+                className="h-8 w-52 text-xs"
                 aria-label="Filter by category"
               >
                 <option value="">All Categories</option>
@@ -207,6 +210,52 @@ export function IssueDirectory({
                   </option>
                 ))}
               </Select>
+              <Select
+                value={days}
+                onChange={(e) => {
+                  setPage(1);
+                  setDays(e.target.value);
+                }}
+                className="h-8 w-36 text-xs"
+                aria-label="Filter by date range"
+              >
+                <option value="">Any Date</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </Select>
+              <Select
+                value={sort}
+                onChange={(e) => {
+                  setPage(1);
+                  setSort(e.target.value);
+                }}
+                className="h-8 w-40 text-xs"
+                aria-label="Sort issues"
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="oldest">Sort: Oldest</option>
+                <option value="confirmations">Sort: Most Confirmed</option>
+              </Select>
+              {(q || status || priority || buildingId || categoryId || days || sort !== "newest") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setPage(1);
+                    setQ("");
+                    setStatus("");
+                    setPriority("");
+                    setBuildingId("");
+                    setCategoryId("");
+                    setDays("");
+                    setSort("newest");
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              )}
             </div>
             <span>
               Showing {issues.length} of {total} permitted issue(s)

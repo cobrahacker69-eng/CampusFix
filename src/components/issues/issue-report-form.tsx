@@ -113,6 +113,8 @@ export function IssueReportForm({
   });
   const replaceInputRef = React.useRef<HTMLInputElement | null>(null);
   const [replaceIndex, setReplaceIndex] = React.useState<number | null>(null);
+  const [locationFilter, setLocationFilter] = React.useState("");
+  const [draggingOver, setDraggingOver] = React.useState(false);
 
   const previewUrls = React.useMemo(
     () => (typeof window !== "undefined" ? files.map((f) => URL.createObjectURL(f)) : []),
@@ -209,10 +211,16 @@ export function IssueReportForm({
     toast.success("Draft cleared.");
   };
 
-  const filteredLocations = React.useMemo(
-    () => locations.filter((l) => l.building_id === selectedBuildingId),
-    [locations, selectedBuildingId]
-  );
+  const filteredLocations = React.useMemo(() => {
+    const q = locationFilter.trim().toLowerCase();
+    return locations.filter((l) => {
+      if (l.building_id !== selectedBuildingId) return false;
+      if (q && !`${l.room_code} ${l.name} ${l.floor_label}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [locations, selectedBuildingId, locationFilter]);
 
   const filteredAssets = React.useMemo(() => {
     if (selectedLocationId) {
@@ -478,6 +486,15 @@ export function IssueReportForm({
               {/* STEP 1: LOCATION */}
               {step === 1 && (
                 <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="issue-loc-filter">Quick Room Search (Optional)</Label>
+                    <Input
+                      id="issue-loc-filter"
+                      value={locationFilter}
+                      onChange={(e) => setLocationFilter(e.target.value)}
+                      placeholder="Filter rooms in selected building by code or name (e.g., AB807B, ESB-SH1)…"
+                    />
+                  </div>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="issue-building">Building *</Label>
@@ -642,10 +659,29 @@ export function IssueReportForm({
 
                   <div className="space-y-2">
                     <Label>Supporting Photos (Optional, max 4 · JPEG/PNG/WEBP ≤ 5 MB)</Label>
-                    <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border bg-secondary/30 p-4 text-center hover:border-emerald-500/50 transition-colors">
+                    <label
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDraggingOver(true);
+                      }}
+                      onDragLeave={() => setDraggingOver(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDraggingOver(false);
+                        const dropped = Array.from(e.dataTransfer.files ?? []).filter(validateFile);
+                        if (dropped.length > 0) {
+                          setFiles((prev) => [...prev, ...dropped].slice(0, 4));
+                        }
+                      }}
+                      className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-4 text-center transition-colors ${
+                        draggingOver
+                          ? "border-emerald-500 bg-emerald-500/10"
+                          : "border-border bg-secondary/30 hover:border-emerald-500/50"
+                      }`}
+                    >
                       <UploadCloud className="h-6 w-6 text-emerald-500" />
                       <span className="mt-1.5 text-xs font-medium">
-                        Attach or capture inspection photos
+                        Drag &amp; drop, attach, or capture inspection photos
                       </span>
                       <input
                         type="file"

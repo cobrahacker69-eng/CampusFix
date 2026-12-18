@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Label, Textarea } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { PRIORITY_META, WORK_ORDER_STATUS_META } from "@/lib/issues/constants";
 import type { IssuePriority, UserRole, WorkOrderStatus } from "@/types/domain";
 
@@ -55,6 +55,8 @@ export function WorkOrdersClient({
   const [notes, setNotes] = React.useState("");
   const [evidenceFile, setEvidenceFile] = React.useState<File | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState("");
 
   const runAction = async (
     orderId: string,
@@ -108,8 +110,19 @@ export function WorkOrdersClient({
 
   const now = new Date();
   const isAdmin = role === "ADMINISTRATOR";
-  const activeOrders = orders.filter((o) => !["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
-  const historyOrders = orders.filter((o) => ["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
+  const filteredOrders = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (statusFilter && o.status !== statusFilter) return false;
+      if (q) {
+        const hay = `${o.issues?.reference_code ?? ""} ${o.issues?.title ?? ""} ${o.issues?.buildings?.name ?? ""} ${o.profiles?.full_name ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, search, statusFilter]);
+  const activeOrders = filteredOrders.filter((o) => !["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
+  const historyOrders = filteredOrders.filter((o) => ["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
 
   return (
     <div className="space-y-6">
@@ -134,6 +147,27 @@ export function WorkOrdersClient({
         )}
       </div>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search reference (CF-2026-), title, building, or technician…"
+          className="sm:col-span-2"
+        />
+        <Select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label="Filter work orders by status"
+        >
+          <option value="">All Work Order Statuses</option>
+          <option value="PENDING_ACCEPTANCE">Pending Acceptance</option>
+          <option value="ACCEPTED">Accepted</option>
+          <option value="IN_PROGRESS">In Progress</option>
+          <option value="COMPLETED">Completed</option>
+          <option value="REASSIGNED">Reassigned</option>
+        </Select>
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -141,7 +175,9 @@ export function WorkOrdersClient({
             Active Assignments ({activeOrders.length})
           </CardTitle>
           <CardDescription>
-            Only work orders assigned directly to you appear here.
+            {isAdmin
+              ? "All active technician work orders across the selected campus."
+              : "Only work orders assigned directly to you appear here."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
