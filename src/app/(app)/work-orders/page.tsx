@@ -15,7 +15,7 @@ async function WorkOrdersContent() {
   let query = supabase
     .from("work_orders")
     .select(
-      "id, status, repair_notes, created_at, accepted_at, completed_at, issues(id, reference_code, title, priority, status, sla_due_at, floor_label, buildings(name), locations(room_code, name))"
+      "id, status, technician_id, repair_notes, created_at, accepted_at, completed_at, profiles:technician_id(full_name, email), issues(id, reference_code, title, priority, status, sla_due_at, floor_label, buildings(name), locations(room_code, name))"
     )
     .eq("campus_id", session.campus.id)
     .order("created_at", { ascending: false });
@@ -26,7 +26,12 @@ async function WorkOrdersContent() {
 
   const { data } = await query;
 
-  return <WorkOrdersClient initialOrders={(data ?? []) as unknown as WorkOrderRow[]} />;
+  return (
+    <WorkOrdersClient
+      initialOrders={(data ?? []) as unknown as WorkOrderRow[]}
+      role={session.role}
+    />
+  );
 }
 
 export default function WorkOrdersPage() {

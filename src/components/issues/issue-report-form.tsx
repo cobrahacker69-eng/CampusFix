@@ -96,11 +96,11 @@ export function IssueReportForm({
     defaultValues: {
       title: "",
       description: "",
-      categoryId: prefillAsset?.category_id ?? categories[0]?.id ?? "",
+      categoryId: prefillAsset?.category_id ?? "",
       buildingId: prefillLoc?.building_id ?? prefillBuildingId ?? buildings[0]?.id ?? "",
       locationId: prefillLoc?.id ?? "",
       assetId: prefillAsset?.id ?? "",
-      floorLabel: prefillLoc?.floor_label ?? "Ground Floor",
+      floorLabel: prefillLoc?.floor_label ?? "",
       unregisteredRoomCode: "",
       customLocationNote: "",
       userUrgency: "MEDIUM",
@@ -318,12 +318,18 @@ export function IssueReportForm({
                 <div className="space-y-1.5">
                   <Label htmlFor="issue-category">Category &amp; Subcategory *</Label>
                   <Select id="issue-category" {...form.register("categoryId")}>
+                    <option value="">Select a maintenance category…</option>
                     {categories.map((cat) => (
                       <option key={cat.id} value={cat.id}>
                         {cat.name} — {cat.subcategory}
                       </option>
                     ))}
                   </Select>
+                  {form.formState.errors.categoryId && (
+                    <p className="text-xs text-red-500">
+                      Please select a maintenance category.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -381,7 +387,16 @@ export function IssueReportForm({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="issue-floor">Floor *</Label>
-                  <Input id="issue-floor" placeholder="2nd Floor" {...form.register("floorLabel")} />
+                  <Input
+                    id="issue-floor"
+                    placeholder="e.g., Ground Floor or 2nd Floor"
+                    {...form.register("floorLabel")}
+                  />
+                  {form.formState.errors.floorLabel && (
+                    <p className="text-xs text-red-500">
+                      {form.formState.errors.floorLabel.message}
+                    </p>
+                  )}
                 </div>
               </div>
 

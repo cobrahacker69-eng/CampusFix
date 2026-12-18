@@ -196,6 +196,8 @@ async function main() {
     await page.getByRole("link", { name: "Report Issue", exact: true }).click();
     await page.waitForURL(/\/issues\/new/);
     await page.fill("#issue-title", "P9 Test Projector Check in AB999T");
+    await page.locator("#issue-category").selectOption({ index: 1 });
+    await page.fill("#issue-floor", "9th Floor");
     await page.fill(
       "#issue-desc",
       "Phase 9 automated test for unregistered room verification workflow."

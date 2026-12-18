@@ -18,15 +18,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog } from "@/components/ui/dialog";
 import { Label, Textarea } from "@/components/ui/input";
 import { PRIORITY_META, WORK_ORDER_STATUS_META } from "@/lib/issues/constants";
-import type { IssuePriority, WorkOrderStatus } from "@/types/domain";
+import type { IssuePriority, UserRole, WorkOrderStatus } from "@/types/domain";
 
 export interface WorkOrderRow {
   id: string;
   status: WorkOrderStatus;
+  technician_id?: string;
   repair_notes: string | null;
   created_at: string;
   accepted_at: string | null;
   completed_at: string | null;
+  profiles?: { full_name: string; email: string } | null;
   issues: {
     id: string;
     reference_code: string;
@@ -40,7 +42,13 @@ export interface WorkOrderRow {
   } | null;
 }
 
-export function WorkOrdersClient({ initialOrders }: { initialOrders: WorkOrderRow[] }) {
+export function WorkOrdersClient({
+  initialOrders,
+  role = "TECHNICIAN",
+}: {
+  initialOrders: WorkOrderRow[];
+  role?: UserRole;
+}) {
   const router = useRouter();
   const [orders, setOrders] = React.useState(initialOrders);
   const [completeModal, setCompleteModal] = React.useState<WorkOrderRow | null>(null);
@@ -99,17 +107,31 @@ export function WorkOrdersClient({ initialOrders }: { initialOrders: WorkOrderRo
   };
 
   const now = new Date();
+  const isAdmin = role === "ADMINISTRATOR";
   const activeOrders = orders.filter((o) => !["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
   const historyOrders = orders.filter((o) => ["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Technician Work Orders</h1>
-        <p className="text-sm text-muted-foreground">
-          Accept assignments, track SLA deadlines, upload completion evidence, and submit repairs for
-          verification.
-        </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {isAdmin ? "Campus Work Orders Control" : "Technician Work Orders"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {isAdmin
+              ? "Monitor active technician assignments, unaccepted tasks, SLA deadlines, and completed repairs across the active campus."
+              : "Accept assignments, track SLA deadlines, upload completion evidence, and submit repairs for verification."}
+          </p>
+        </div>
+        {isAdmin && (
+          <Link
+            href="/admin/issues"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium hover:bg-secondary"
+          >
+            Open Triage &amp; Dispatch →
+          </Link>
+        )}
       </div>
 
       <Card>

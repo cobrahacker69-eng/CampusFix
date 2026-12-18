@@ -172,18 +172,44 @@ async function AdminIssuesContent() {
                       created_at: string;
                       profiles?: { full_name: string } | null;
                     };
+                    const ACTION_LABELS: Record<string, string> = {
+                      ISSUE_CREATED: "Complaint submitted",
+                      ISSUE_STATUS_TRANSITION: "Issue status updated",
+                      ISSUE_PRIORITY_OVERRIDE: "Priority overridden",
+                      WORK_ORDER_ASSIGNED: "Work order assigned",
+                      WORK_ORDER_UPDATED: "Work order updated",
+                      ROLE_MEMBERSHIP_UPDATED: "Campus member role changed",
+                      LOCATION_CREATED: "Campus infrastructure added",
+                      LOCATION_UPDATED: "Campus infrastructure updated",
+                      ANNOUNCEMENT_PUBLISHED: "Campus notice published",
+                    };
+                    const readableAction =
+                      ACTION_LABELS[row.action] ?? row.action.replace(/_/g, " ").toLowerCase();
                     return (
-                      <tr key={row.id} className="border-b border-border/50">
+                      <tr key={row.id} className="border-b border-border/50 align-top">
                         <td className="py-2 pr-4 whitespace-nowrap text-muted-foreground">
-                          {new Date(row.created_at).toLocaleString()}
+                          {new Date(row.created_at).toLocaleString("en-IN", {
+                            timeZone: session.campus.timezone || "Asia/Kolkata",
+                          })}
                         </td>
                         <td className="py-2 pr-4 font-medium">
                           {row.profiles?.full_name ?? "System"}
                         </td>
-                        <td className="py-2 pr-4 font-mono text-emerald-500">{row.action}</td>
-                        <td className="py-2 pr-4">{row.target_table}</td>
-                        <td className="py-2 font-mono text-[11px] text-muted-foreground">
-                          {JSON.stringify(row.metadata)}
+                        <td className="py-2 pr-4 font-medium text-emerald-500">
+                          {readableAction}
+                        </td>
+                        <td className="py-2 pr-4 capitalize text-muted-foreground">
+                          {row.target_table.replace(/_/g, " ")}
+                        </td>
+                        <td className="py-2 text-[11px] text-muted-foreground">
+                          <details>
+                            <summary className="cursor-pointer hover:text-foreground">
+                              View technical metadata
+                            </summary>
+                            <pre className="mt-1 max-w-md overflow-x-auto rounded bg-secondary/50 p-2 font-mono text-[10px]">
+                              {JSON.stringify(row.metadata, null, 2)}
+                            </pre>
+                          </details>
                         </td>
                       </tr>
                     );

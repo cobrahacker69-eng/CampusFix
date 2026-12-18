@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import type { UserRole } from "@/types/domain";
 
 export interface MemberRow {
@@ -30,6 +30,27 @@ export function StaffAdminClient({
 }) {
   const [members, setMembers] = React.useState(initialMembers);
   const [savingId, setSavingId] = React.useState<string | null>(null);
+  const [roleFilter, setRoleFilter] = React.useState<string>("ALL");
+  const [search, setSearch] = React.useState("");
+
+  const filteredMembers = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return members.filter((m) => {
+      if (roleFilter === "INACTIVE" && m.is_active) return false;
+      if (
+        roleFilter !== "ALL" &&
+        roleFilter !== "INACTIVE" &&
+        (m.role !== roleFilter || !m.is_active)
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${m.profiles?.full_name ?? ""} ${m.profiles?.email ?? ""} ${m.profiles?.enrollment_or_employee_id ?? ""} ${m.profiles?.academic_department ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [members, roleFilter, search]);
 
   const updateMembership = async (id: string, role: UserRole, isActive: boolean) => {
     setSavingId(id);
@@ -65,29 +86,68 @@ export function StaffAdminClient({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Campus Members ({members.length})</CardTitle>
-          <CardDescription>All role changes are recorded in audit_logs.</CardDescription>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">
+                Campus Members ({filteredMembers.length} of {members.length})
+              </CardTitle>
+              <CardDescription>All role changes are recorded in audit_logs.</CardDescription>
+            </div>
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, email, ID, or department…"
+              className="sm:w-64"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5 pt-2">
+            {(["ALL", "ADMINISTRATOR", "TECHNICIAN", "FACULTY", "STUDENT", "INACTIVE"] as const).map(
+              (tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setRoleFilter(tab)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                    roleFilter === tab
+                      ? "border-emerald-500 bg-emerald-500/15 text-emerald-500"
+                      : "border-border text-muted-foreground hover:bg-secondary"
+                  }`}
+                >
+                  {tab === "ALL" ? "All Active & Inactive" : tab}
+                </button>
+              )
+            )}
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {members.map((m) => (
-            <div
-              key={m.id}
-              className="flex flex-col gap-3 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold">
-                    {m.profiles?.full_name ?? "User"}
-                  </span>
-                  <Badge variant={m.is_active ? "default" : "danger"}>
-                    {m.is_active ? "Active" : "Suspended"}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {m.profiles?.email} · {m.profiles?.enrollment_or_employee_id ?? "No ID"} ·{" "}
-                  {m.profiles?.academic_department ?? "No Dept"}
-                </p>
-              </div>
+          {filteredMembers.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">
+              No campus members match the selected filter.
+            </p>
+          ) : (
+            filteredMembers.map((m) => {
+              const isTestFixture = Boolean(m.profiles?.email?.endsWith("@campusfix.test"));
+              return (
+                <div
+                  key={m.id}
+                  className="flex flex-col gap-3 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold">
+                        {m.profiles?.full_name || "Profile unavailable"}
+                      </span>
+                      <Badge variant={m.is_active ? "default" : "danger"}>
+                        {m.is_active ? "Active" : "Suspended"}
+                      </Badge>
+                      {isTestFixture && <Badge variant="warning">Test Fixture</Badge>}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {m.profiles?.email ?? "Email unavailable"} ·{" "}
+                      {m.profiles?.enrollment_or_employee_id ?? "No ID"} ·{" "}
+                      {m.profiles?.academic_department ?? "No Dept"}
+                    </p>
+                  </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <Select
@@ -113,8 +173,10 @@ export function StaffAdminClient({
                   {m.is_active ? "Deactivate" : "Reactivate"}
                 </Button>
               </div>
-            </div>
-          ))}
+                </div>
+              );
+            })
+          )}
         </CardContent>
       </Card>
     </div>

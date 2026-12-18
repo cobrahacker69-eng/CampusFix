@@ -133,6 +133,8 @@ async function main() {
     await sA.page.getByRole("link", { name: "Report Issue" }).click();
     await sA.page.waitForURL(/\/issues\/new/);
     await sA.page.fill("#issue-title", "E2E Projector HDMI Signal Failure 204");
+    await sA.page.locator("#issue-category").selectOption({ index: 1 });
+    await sA.page.fill("#issue-floor", "2nd Floor");
     await sA.page.fill(
       "#issue-desc",
       "Projector in Lecture Hall 204 shows intermittent no-signal flicker during classes."
