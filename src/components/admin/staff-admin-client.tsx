@@ -6,13 +6,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
-import type { UserRole } from "@/types/domain";
+import type { TechnicianAvailability, UserRole } from "@/types/domain";
 
 export interface MemberRow {
   id: string;
   user_id: string;
   role: UserRole;
   is_active: boolean;
+  department_id?: string | null;
+  specialization?: string | null;
+  availability_status?: TechnicianAvailability;
   profiles: {
     full_name: string;
     email: string;
@@ -23,9 +26,11 @@ export interface MemberRow {
 
 export function StaffAdminClient({
   initialMembers,
+  departments = [],
   currentUserId,
 }: {
   initialMembers: MemberRow[];
+  departments?: Array<{ id: string; code: string; name: string; kind: string }>;
   currentUserId: string;
 }) {
   const [members, setMembers] = React.useState(initialMembers);
@@ -52,13 +57,27 @@ export function StaffAdminClient({
     });
   }, [members, roleFilter, search]);
 
-  const updateMembership = async (id: string, role: UserRole, isActive: boolean) => {
+  const updateMembership = async (
+    id: string,
+    role: UserRole,
+    isActive: boolean,
+    extra?: {
+      specialization?: string | null;
+      availabilityStatus?: TechnicianAvailability;
+      departmentId?: string | null;
+    }
+  ) => {
     setSavingId(id);
     try {
       const res = await fetch("/api/admin/staff", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ membershipId: id, role, isActive }),
+        body: JSON.stringify({
+          membershipId: id,
+          role,
+          isActive,
+          ...extra,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -66,7 +85,24 @@ export function StaffAdminClient({
         return;
       }
       setMembers((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, role, is_active: isActive } : m))
+        prev.map((m) =>
+          m.id === id
+            ? {
+                ...m,
+                role,
+                is_active: isActive,
+                ...(extra?.specialization !== undefined
+                  ? { specialization: extra.specialization }
+                  : {}),
+                ...(extra?.availabilityStatus !== undefined
+                  ? { availability_status: extra.availabilityStatus }
+                  : {}),
+                ...(extra?.departmentId !== undefined
+                  ? { department_id: extra.departmentId }
+                  : {}),
+              }
+            : m
+        )
       );
       toast.success("Member permissions updated and logged.");
     } finally {
@@ -164,15 +200,67 @@ export function StaffAdminClient({
                   <option value="TECHNICIAN">TECHNICIAN</option>
                   <option value="ADMINISTRATOR">ADMINISTRATOR</option>
                 </Select>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={savingId === m.id || m.user_id === currentUserId}
-                  onClick={() => void updateMembership(m.id, m.role, !m.is_active)}
-                >
-                  {m.is_active ? "Deactivate" : "Reactivate"}
-                </Button>
-              </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={savingId === m.id || m.user_id === currentUserId}
+                      onClick={() => void updateMembership(m.id, m.role, !m.is_active)}
+                    >
+                      {m.is_active ? "Deactivate" : "Reactivate"}
+                    </Button>
+                  </div>
+                  {m.role === "TECHNICIAN" && (
+                    <div className="mt-2 flex w-full flex-wrap items-center gap-2 border-t border-border pt-2 sm:justify-end">
+                      <Input
+                        defaultValue={m.specialization ?? ""}
+                        placeholder="Specialization (e.g., Electrical, AV/IT)"
+                        className="h-8 w-52 text-xs"
+                        onBlur={(e) => {
+                          const next = e.target.value.trim() || null;
+                          if (next !== (m.specialization ?? null)) {
+                            void updateMembership(m.id, m.role, m.is_active, {
+                              specialization: next,
+                            });
+                          }
+                        }}
+                      />
+                      <Select
+                        value={m.availability_status ?? "UNSPECIFIED"}
+                        disabled={savingId === m.id}
+                        onChange={(e) =>
+                          void updateMembership(m.id, m.role, m.is_active, {
+                            availabilityStatus: e.target.value as TechnicianAvailability,
+                          })
+                        }
+                        className="h-8 w-40 text-xs"
+                        aria-label={`Availability for ${m.profiles?.full_name}`}
+                      >
+                        <option value="UNSPECIFIED">Availability: Not set</option>
+                        <option value="AVAILABLE">Available</option>
+                        <option value="BUSY">Busy</option>
+                        <option value="ON_LEAVE">On Leave</option>
+                        <option value="OFF_DUTY">Off Duty</option>
+                      </Select>
+                      <Select
+                        value={m.department_id ?? ""}
+                        disabled={savingId === m.id}
+                        onChange={(e) =>
+                          void updateMembership(m.id, m.role, m.is_active, {
+                            departmentId: e.target.value || null,
+                          })
+                        }
+                        className="h-8 w-44 text-xs"
+                        aria-label={`Department for ${m.profiles?.full_name}`}
+                      >
+                        <option value="">No assigned dept</option>
+                        {departments.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.code} · {d.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  )}
                 </div>
               );
             })

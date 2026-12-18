@@ -151,12 +151,13 @@ async function main() {
     }
     console.log("PASS: Student A profile update persisted across reload");
 
-    // Submit issue with attachment
-    await sA.page.getByRole("link", { name: "Report Issue" }).click();
+    // Submit issue with attachment (3-step wizard)
+    await sA.page.getByRole("link", { name: "Report Issue", exact: true }).click();
     await sA.page.waitForURL(/\/issues\/new/);
+    await sA.page.fill("#issue-floor", "2nd Floor");
+    await sA.page.getByRole("button", { name: /Next: Problem/i }).click();
     await sA.page.fill("#issue-title", "E2E Projector HDMI Signal Failure 204");
     await sA.page.locator("#issue-category").selectOption({ index: 1 });
-    await sA.page.fill("#issue-floor", "2nd Floor");
     await sA.page.fill(
       "#issue-desc",
       "Projector in Lecture Hall 204 shows intermittent no-signal flicker during classes."
@@ -164,6 +165,7 @@ async function main() {
     const tmpPng = path.join(screenshotDir, "test-attachment.png");
     fs.writeFileSync(tmpPng, VALID_PNG);
     await sA.page.locator('input[type="file"][multiple]').setInputFiles(tmpPng);
+    await sA.page.getByRole("button", { name: /Next: Review/i }).click();
     await Promise.all([
       sA.page.waitForURL(/\/issues\/[0-9a-f-]+\?created=1/, { timeout: 25000 }),
       sA.page.getByRole("button", { name: "Submit Maintenance Report" }).click(),

@@ -6,8 +6,8 @@
 -- 1. Technician specialization/availability & campus-specific institutional metadata
 ALTER TABLE public.campus_memberships
   ADD COLUMN IF NOT EXISTS specialization TEXT,
-  ADD COLUMN IF NOT EXISTS availability_status TEXT NOT NULL DEFAULT 'AVAILABLE'
-    CHECK (availability_status IN ('AVAILABLE', 'BUSY', 'ON_LEAVE', 'OFF_DUTY')),
+  ADD COLUMN IF NOT EXISTS availability_status TEXT NOT NULL DEFAULT 'UNSPECIFIED'
+    CHECK (availability_status IN ('UNSPECIFIED', 'AVAILABLE', 'BUSY', 'ON_LEAVE', 'OFF_DUTY')),
   ADD COLUMN IF NOT EXISTS campus_identifier TEXT,
   ADD COLUMN IF NOT EXISTS campus_department TEXT,
   ADD COLUMN IF NOT EXISTS campus_academic_year TEXT;
@@ -89,6 +89,15 @@ ALTER TABLE public.announcements
   ADD COLUMN IF NOT EXISTS target_roles TEXT[] NOT NULL DEFAULT ARRAY['STUDENT', 'FACULTY', 'TECHNICIAN', 'ADMINISTRATOR']::TEXT[],
   ADD COLUMN IF NOT EXISTS target_department_ids UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
   ADD COLUMN IF NOT EXISTS notifications_dispatched_at TIMESTAMPTZ;
+
+-- Preserve compatibility for any pre-existing published or expired announcements
+UPDATE public.announcements
+SET status = CASE
+  WHEN expires_at IS NOT NULL AND expires_at < NOW() THEN 'ARCHIVED'
+  WHEN is_published = TRUE THEN 'PUBLISHED'
+  ELSE 'DRAFT'
+END
+WHERE status = 'DRAFT' AND (is_published = TRUE OR (expires_at IS NOT NULL AND expires_at < NOW()));
 
 -- 6. Tighten assign_work_order RPC to enforce active TECHNICIAN-only role at DB layer
 CREATE OR REPLACE FUNCTION public.assign_work_order(

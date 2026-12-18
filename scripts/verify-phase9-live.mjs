@@ -218,17 +218,19 @@ async function main() {
     await page.getByText("Apex Block").first().waitFor({ timeout: 15000 });
     console.log("PASS: Multi-campus switcher verified (MSRIT <-> Northbridge)");
 
-    // 5. MSRIT Issue Submission with unregistered room code
+    // 5. MSRIT Issue Submission with unregistered room code (3-step wizard)
     await page.getByRole("link", { name: "Report Issue", exact: true }).click();
     await page.waitForURL(/\/issues\/new/);
+    await page.fill("#issue-floor", "9th Floor");
+    await page.fill("#issue-unregistered-room", "AB999T");
+    await page.getByRole("button", { name: /Next: Problem/i }).click();
     await page.fill("#issue-title", "P9 Test Projector Check in AB999T");
     await page.locator("#issue-category").selectOption({ index: 1 });
-    await page.fill("#issue-floor", "9th Floor");
     await page.fill(
       "#issue-desc",
       "Phase 9 automated test for unregistered room verification workflow."
     );
-    await page.fill("#issue-unregistered-room", "AB999T");
+    await page.getByRole("button", { name: /Next: Review/i }).click();
     await Promise.all([
       page.waitForURL(/\/issues\/[0-9a-f-]+\?created=1/, { timeout: 25000 }),
       page.getByRole("button", { name: "Submit Maintenance Report" }).click(),

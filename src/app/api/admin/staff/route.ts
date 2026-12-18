@@ -7,6 +7,9 @@ const updateMemberSchema = z.object({
   membershipId: z.string().uuid(),
   role: z.enum(["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"]),
   isActive: z.boolean(),
+  specialization: z.string().max(120).nullable().optional(),
+  availabilityStatus: z.enum(["UNSPECIFIED", "AVAILABLE", "BUSY", "ON_LEAVE", "OFF_DUTY"]).optional(),
+  departmentId: z.string().uuid().nullable().optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -62,13 +65,24 @@ export async function PATCH(request: Request) {
     }
   }
 
+  const updatePayload: Record<string, unknown> = {
+    role: parsed.data.role,
+    is_active: parsed.data.isActive,
+    provisioned_by: ctx.user.id,
+  };
+  if (parsed.data.specialization !== undefined) {
+    updatePayload.specialization = parsed.data.specialization?.trim() || null;
+  }
+  if (parsed.data.availabilityStatus !== undefined) {
+    updatePayload.availability_status = parsed.data.availabilityStatus;
+  }
+  if (parsed.data.departmentId !== undefined) {
+    updatePayload.department_id = parsed.data.departmentId;
+  }
+
   const { data: updated, error } = await supabase
     .from("campus_memberships")
-    .update({
-      role: parsed.data.role,
-      is_active: parsed.data.isActive,
-      provisioned_by: ctx.user.id,
-    })
+    .update(updatePayload)
     .eq("id", parsed.data.membershipId)
     .select("*")
     .single();
