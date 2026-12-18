@@ -99,13 +99,18 @@ async function DashboardContent() {
           .order("code")
       : Promise.resolve({ data: [] }),
     isTech || isAdmin
-      ? supabase
-          .from("work_orders")
-          .select("id, status, issue_id, created_at, issues(id, reference_code, title, priority, status, sla_due_at)")
-          .eq("campus_id", session.campus.id)
-          .eq("technician_id", session.user.id)
-          .order("created_at", { ascending: false })
-          .limit(100)
+      ? (() => {
+          let q = supabase
+            .from("work_orders")
+            .select("id, status, issue_id, created_at, issues(id, reference_code, title, priority, status, sla_due_at)")
+            .eq("campus_id", session.campus.id)
+            .order("created_at", { ascending: false })
+            .limit(100);
+          if (isTech) {
+            q = q.eq("technician_id", session.user.id);
+          }
+          return q;
+        })()
       : Promise.resolve({ data: [] }),
   ]);
 
@@ -365,9 +370,10 @@ async function DashboardContent() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Recent Activity */}
-        <Card className="lg:col-span-8">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+        {/* Left Column: Actionable Queue + Operational Next Actions */}
+        <div className="space-y-6 lg:col-span-8">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle>
@@ -453,7 +459,12 @@ async function DashboardContent() {
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {issue.buildings?.name ?? "Campus"} ·{" "}
-                        {new Date(issue.created_at).toLocaleDateString()}
+                        {new Date(issue.created_at).toLocaleDateString("en-IN", {
+                          timeZone: session.campus.timezone || "Asia/Kolkata",
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -471,6 +482,71 @@ async function DashboardContent() {
           </CardContent>
         </Card>
 
+        {/* Operational Next Actions & Workload Summary */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">
+              {isAdmin
+                ? "Maintenance Operations & Quick Actions"
+                : isTech
+                  ? "Technician Quick Actions"
+                  : "Quick Actions & Tracking"}
+            </CardTitle>
+            <CardDescription>
+              {isAdmin
+                ? `Active campus work orders: ${workOrders.filter((w) => w.status !== "COMPLETED" && w.status !== "REASSIGNED").length} open · ${workOrders.filter((w) => w.status === "COMPLETED").length} completed`
+                : "Jump directly to key campus maintenance workflows."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Link
+              href="/map"
+              className="flex items-center justify-between rounded-lg border border-border p-3 text-xs hover:border-emerald-500/40 hover:bg-secondary/40 transition-colors"
+            >
+              <div>
+                <p className="font-semibold text-foreground">Interactive Campus Map</p>
+                <p className="text-muted-foreground">Browse buildings, capacities &amp; open hotspots</p>
+              </div>
+              <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
+            </Link>
+            <Link
+              href="/issues/new"
+              className="flex items-center justify-between rounded-lg border border-border p-3 text-xs hover:border-emerald-500/40 hover:bg-secondary/40 transition-colors"
+            >
+              <div>
+                <p className="font-semibold text-foreground">Submit Maintenance Report</p>
+                <p className="text-muted-foreground">Guided 3-step location &amp; issue reporting</p>
+              </div>
+              <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
+            </Link>
+            {isAdmin && (
+              <>
+                <Link
+                  href="/admin/locations"
+                  className="flex items-center justify-between rounded-lg border border-border p-3 text-xs hover:border-emerald-500/40 hover:bg-secondary/40 transition-colors"
+                >
+                  <div>
+                    <p className="font-semibold text-foreground">Infrastructure &amp; QR Tags</p>
+                    <p className="text-muted-foreground">Manage buildings, rooms, assets &amp; printable QR</p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
+                </Link>
+                <Link
+                  href="/work-orders"
+                  className="flex items-center justify-between rounded-lg border border-border p-3 text-xs hover:border-emerald-500/40 hover:bg-secondary/40 transition-colors"
+                >
+                  <div>
+                    <p className="font-semibold text-foreground">Campus Work Orders</p>
+                    <p className="text-muted-foreground">Monitor technician workload &amp; deadlines</p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
+                </Link>
+              </>
+            )}
+          </CardContent>
+        </Card>
+        </div>
+
         {/* Right Column: Building Health (Admin) + Announcements */}
         <div className="space-y-6 lg:col-span-4">
           {isAdmin && buildingHealth.length > 0 && (
@@ -482,8 +558,10 @@ async function DashboardContent() {
                 </CardTitle>
                 <CardDescription>Open issue counts per building (click to filter)</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-2">
-                {buildingHealth.map((b) => (
+              <CardContent className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {[...buildingHealth]
+                  .sort((a, b) => b.openCount - a.openCount || a.code.localeCompare(b.code))
+                  .map((b) => (
                   <Link
                     key={b.id}
                     href={`/issues?buildingId=${b.id}`}

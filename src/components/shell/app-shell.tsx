@@ -242,10 +242,30 @@ export function AppShell({
     .join("")
     .toUpperCase();
 
-  const breadcrumbs = pathname
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => segment.replace(/-/g, " "));
+  const SEGMENT_LABELS: Record<string, string> = {
+    dashboard: "Dashboard",
+    map: "Campus Map",
+    notifications: "Notifications",
+    issues: "Campus Issues",
+    new: "Report Issue",
+    "work-orders": "Work Orders",
+    intelligence: "Campus Intelligence",
+    analytics: "Analytics & Reports",
+    admin: "Administration",
+    locations: "Campus Infrastructure",
+    staff: "Staff & Roles",
+    announcements: "Announcements",
+    settings: "Settings & Profile",
+    assets: "Asset Details",
+  };
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const segments = pathname.split("/").filter(Boolean);
+  const breadcrumbs = segments.map((segment, idx) => {
+    if (UUID_RE.test(segment)) {
+      return segments[idx - 1] === "assets" ? "Asset Details" : "Case Details";
+    }
+    return SEGMENT_LABELS[segment] ?? segment.replace(/-/g, " ");
+  });
 
   const renderNavLinks = (isMobile = false) => (
     <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3" aria-label="Primary navigation">
@@ -293,10 +313,10 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
+      {/* Desktop Sidebar (fixed height with independent scroll) */}
       <aside
         className={cn(
-          "no-print hidden border-r border-border bg-card md:flex md:flex-col md:transition-all",
+          "no-print hidden border-r border-border bg-card md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:transition-all",
           collapsed ? "w-16" : "w-64"
         )}
       >
@@ -381,7 +401,30 @@ export function AppShell({
               </button>
             </div>
             {renderNavLinks(true)}
-            <div className="border-t border-border p-3">
+            <div className="border-t border-border p-3 space-y-2">
+              {session.memberships && session.memberships.length > 1 && (
+                <div className="rounded-lg bg-secondary/70 p-2 text-xs">
+                  <label
+                    htmlFor="mobile-campus-switcher"
+                    className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Active Campus
+                  </label>
+                  <select
+                    id="mobile-campus-switcher"
+                    value={session.campus.id}
+                    disabled={switchingCampus}
+                    onChange={(e) => void handleSwitchCampus(e.target.value)}
+                    className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground"
+                  >
+                    {session.memberships.map((m) => (
+                      <option key={m.campus_id} value={m.campus_id}>
+                        {m.campus.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
