@@ -87,9 +87,15 @@ export function AnalyticsClient({
   }, [filtered]);
 
   const dailyTrend = React.useMemo(() => {
+    const fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
     const map = new Map<string, number>();
     for (const i of filtered) {
-      const day = i.created_at.slice(0, 10);
+      const day = fmt.format(new Date(i.created_at));
       map.set(day, (map.get(day) ?? 0) + 1);
     }
     return Array.from(map.entries())

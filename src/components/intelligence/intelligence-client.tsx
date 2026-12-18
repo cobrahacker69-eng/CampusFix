@@ -222,49 +222,73 @@ export function IntelligenceClient({
       {/* E. Maintenance Hotspots Schematic + D. Department Workload */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Building2 className="h-4 w-4 text-emerald-500" />
-              Campus Building Hotspots
-            </CardTitle>
-            <CardDescription>
-              Original schematic building layout sized &amp; colored by live open issues and
-              severity (not an official architectural survey map)
-            </CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Building2 className="h-4 w-4 text-emerald-500" />
+                Campus Building Hotspots
+              </CardTitle>
+              <CardDescription>
+                Live open-issue &amp; severity summary per building (sorted by active load)
+              </CardDescription>
+            </div>
+            <Link
+              href="/map"
+              className="shrink-0 text-xs font-medium text-emerald-500 hover:underline"
+            >
+              Open Campus Map →
+            </Link>
           </CardHeader>
           <CardContent>
-            <div className="relative h-72 w-full overflow-hidden rounded-xl border border-border bg-secondary/40 p-4 dark:bg-slate-950/80">
-              {/* Subtle coordinate grid */}
-              <div
-                className="pointer-events-none absolute inset-0 opacity-20"
-                style={{
-                  backgroundImage:
-                    "linear-gradient(to right, #334155 1px, transparent 1px), linear-gradient(to bottom, #334155 1px, transparent 1px)",
-                  backgroundSize: "36px 36px",
-                }}
-              />
-              {hotspots.map((b) => {
-                const severityColor =
-                  b.criticalOrHighOpen >= 2
-                    ? "border-red-500 bg-red-500/20 text-red-200"
-                    : b.openIssues >= 2
-                      ? "border-amber-500 bg-amber-500/20 text-amber-200"
-                      : "border-emerald-500/60 bg-emerald-500/15 text-emerald-200";
-                return (
-                  <Link
-                    key={b.id}
-                    href={`/issues?buildingId=${b.id}`}
-                    style={{ left: `${b.map_x}%`, top: `${b.map_y}%` }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-lg border px-2.5 py-1.5 text-[11px] shadow-md transition-transform hover:scale-105 ${severityColor}`}
-                  >
-                    <div className="font-mono font-bold">{b.code}</div>
-                    <div className="whitespace-nowrap text-[10px] opacity-90">
-                      {b.openIssues} open / {b.totalIssues} total
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
+            {hotspots.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                No active buildings registered for this campus.
+              </p>
+            ) : (
+              <div className="grid max-h-80 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                {[...hotspots]
+                  .sort(
+                    (a, b) =>
+                      b.criticalOrHighOpen - a.criticalOrHighOpen ||
+                      b.openIssues - a.openIssues ||
+                      a.code.localeCompare(b.code)
+                  )
+                  .map((b) => {
+                    const severityColor =
+                      b.criticalOrHighOpen >= 2
+                        ? "border-red-500/60 bg-red-500/10"
+                        : b.openIssues >= 1
+                          ? "border-amber-500/60 bg-amber-500/10"
+                          : "border-border bg-secondary/30";
+                    return (
+                      <Link
+                        key={b.id}
+                        href={`/issues?buildingId=${b.id}`}
+                        className={`rounded-lg border p-3 text-xs transition-colors hover:border-emerald-500 ${severityColor}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-emerald-500">{b.code}</span>
+                          <Badge
+                            variant={
+                              b.criticalOrHighOpen >= 2
+                                ? "danger"
+                                : b.openIssues >= 1
+                                  ? "warning"
+                                  : "secondary"
+                            }
+                          >
+                            {b.openIssues} open
+                          </Badge>
+                        </div>
+                        <p className="mt-1 truncate font-medium text-foreground">{b.name}</p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {b.criticalOrHighOpen} high/critical · {b.totalIssues} total
+                        </p>
+                      </Link>
+                    );
+                  })}
+              </div>
+            )}
           </CardContent>
         </Card>
 
