@@ -5,29 +5,37 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import {
+  Activity,
   Building2,
   Compass,
   ExternalLink,
   FilePlus2,
+  Flame,
+  Layers,
   MapPin,
   Maximize2,
   Minimize2,
   RotateCcw,
   Search,
   ShieldCheck,
+  Wrench,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/primitives";
-import type { MapBuildingItem } from "@/components/map/leaflet-map-inner";
+import type {
+  MapBaseLayer,
+  MapBuildingItem,
+  MapInfoLayer,
+} from "@/components/map/leaflet-map-inner";
 
 const LeafletMapInner = dynamic(
   () => import("@/components/map/leaflet-map-inner").then((m) => m.LeafletMapInner),
   {
     ssr: false,
-    loading: () => <Skeleton className="h-[420px] w-full rounded-xl" />,
+    loading: () => <Skeleton className="h-[450px] w-full rounded-xl" />,
   }
 );
 
@@ -39,6 +47,18 @@ const VERIFICATION_LABEL: Record<string, string> = {
   PENDING_VERIFICATION: "Pending verification",
 };
 
+const INFO_LAYERS: Array<{
+  key: MapInfoLayer;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { key: "directory", label: "Campus Directory", icon: Building2 },
+  { key: "maintenance", label: "Maintenance Activity", icon: Activity },
+  { key: "facilities", label: "Facilities", icon: Layers },
+  { key: "equipment", label: "Equipment", icon: Wrench },
+  { key: "hotspots", label: "Maintenance Hotspots", icon: Flame },
+];
+
 export function CampusMapClient({
   campusName,
   centerLat,
@@ -46,6 +66,7 @@ export function CampusMapClient({
   boundaryGeojson,
   buildings,
   totalRegisteredRooms,
+  totalVerifiedCapacities = 0,
 }: {
   campusName: string;
   centerLat: number;
@@ -53,10 +74,13 @@ export function CampusMapClient({
   boundaryGeojson?: { type: "Polygon"; coordinates: number[][][] } | null;
   buildings: MapBuildingItem[];
   totalRegisteredRooms: number;
+  totalVerifiedCapacities?: number;
 }) {
   const { resolvedTheme } = useTheme();
   const [search, setSearch] = React.useState("");
   const [facilityType, setFacilityType] = React.useState("");
+  const [infoLayer, setInfoLayer] = React.useState<MapInfoLayer>("maintenance");
+  const [baseLayer, setBaseLayer] = React.useState<MapBaseLayer>("auto");
   const [fitCampusTick, setFitCampusTick] = React.useState(0);
   const [resetViewTick, setResetViewTick] = React.useState(0);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
@@ -68,7 +92,13 @@ export function CampusMapClient({
     const q = search.trim().toLowerCase();
     return buildings.filter((b) => {
       if (facilityType && b.building_type !== facilityType) return false;
-      if (q && !`${b.code} ${b.name} ${b.notes ?? ""}`.toLowerCase().includes(q)) return false;
+      if (q) {
+        const roomMatch = b.rooms.some((r) =>
+          `${r.room_code} ${r.name} ${r.floor_label}`.toLowerCase().includes(q)
+        );
+        const bldgMatch = `${b.code} ${b.name} ${b.notes ?? ""}`.toLowerCase().includes(q);
+        if (!bldgMatch && !roomMatch) return false;
+      }
       return true;
     });
   }, [buildings, search, facilityType]);
@@ -77,19 +107,29 @@ export function CampusMapClient({
   const unmappedBuildings = filtered.filter((b) => b.latitude == null || b.longitude == null);
   const selected = buildings.find((b) => b.id === selectedId) ?? filtered[0] ?? null;
 
+  const qLower = search.trim().toLowerCase();
+  const visibleRooms = React.useMemo(() => {
+    if (!selected) return [];
+    if (!qLower) return selected.rooms;
+    const matched = selected.rooms.filter((r) =>
+      `${r.room_code} ${r.name} ${r.floor_label} ${r.location_type}`.toLowerCase().includes(qLower)
+    );
+    return matched.length > 0 ? matched : selected.rooms;
+  }, [selected, qLower]);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Interactive Campus Map &amp; Directory</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Interactive Campus Map &amp; Explorer</h1>
           <p className="text-sm text-muted-foreground">
             {campusName} · {mappedBuildings.length} geographically mapped building(s),{" "}
             {unmappedBuildings.length} directory-only building(s), {totalRegisteredRooms} registered
-            rooms/facilities.
+            rooms ({totalVerifiedCapacities} with documented capacity).
           </p>
         </div>
         <Link
-          href="/issues/new"
+          href={selected ? `/issues/new?buildingId=${selected.id}` : "/issues/new"}
           className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-500"
         >
           <FilePlus2 className="h-4 w-4" />
@@ -97,84 +137,137 @@ export function CampusMapClient({
         </Link>
       </div>
 
-      {/* Filter Bar */}
+      {/* Information Layer Selector + Search/Filter Bar */}
       <Card>
-        <CardContent className="grid grid-cols-1 gap-3 pt-5 sm:grid-cols-3">
-          <div className="relative sm:col-span-2">
-            <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search building name, code (APEX, ESB, ARC), or notes…"
-              className="pl-9"
-            />
+        <CardContent className="space-y-3 pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Map information layers">
+              {INFO_LAYERS.map((layer) => {
+                const Icon = layer.icon;
+                const active = infoLayer === layer.key;
+                return (
+                  <button
+                    key={layer.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setInfoLayer(layer.key)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "border-emerald-500 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                        : "border-border text-muted-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {layer.label}
+                  </button>
+                );
+              })}
+            </div>
+            <Select
+              value={baseLayer}
+              onChange={(e) => setBaseLayer(e.target.value as MapBaseLayer)}
+              aria-label="Map tile style"
+              className="w-full sm:w-44 text-xs"
+            >
+              <option value="auto">Map Theme: Auto</option>
+              <option value="osm">OSM Standard</option>
+              <option value="light">Clean Light (CARTO)</option>
+              <option value="dark">Dark Atlas (CARTO)</option>
+            </Select>
           </div>
-          <Select
-            value={facilityType}
-            onChange={(e) => setFacilityType(e.target.value)}
-            aria-label="Filter by facility type"
-          >
-            <option value="">All Facility Types</option>
-            <option value="ACADEMIC">Academic</option>
-            <option value="LABORATORY">Laboratory / Workshop</option>
-            <option value="COMMON">Common / Library / Sports / Canteen</option>
-            <option value="HOSTEL">Hostel (Building-level)</option>
-            <option value="ADMIN">Administration</option>
-            <option value="UTILITY">Utility</option>
-          </Select>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="relative sm:col-span-2">
+              <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search building name/code (APEX, ESB, ARC) or room code (AB807B, ESB-SH1)…"
+                className="pl-9"
+              />
+            </div>
+            <Select
+              value={facilityType}
+              onChange={(e) => setFacilityType(e.target.value)}
+              aria-label="Filter by facility type"
+            >
+              <option value="">All Facility Types</option>
+              <option value="ACADEMIC">Academic</option>
+              <option value="LABORATORY">Laboratory / Workshop</option>
+              <option value="COMMON">Common / Library / Sports / Canteen</option>
+              <option value="HOSTEL">Hostel (Building-level)</option>
+              <option value="ADMIN">Administration</option>
+              <option value="UTILITY">Utility</option>
+            </Select>
+          </div>
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Map + Selected Building Card */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+        {/* Map + Selected Building Explorer */}
         <div className={`space-y-4 ${isFullscreen ? "lg:col-span-12" : "lg:col-span-8"}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />0 open
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-                1–2 open
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
-                3+ open
-              </span>
+              {infoLayer === "facilities" ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />Academic
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-teal-500" />Common
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />Hostel
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-violet-500" />Lab
+                  </span>
+                </>
+              ) : infoLayer === "equipment" ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />Assets Operational
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />Attention Needed
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-slate-500" />No Assets Logged
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />0 open
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />1–2 open
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-red-500" />Critical / 3+ open
+                  </span>
+                </>
+              )}
               <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                 <span className="h-2.5 w-2.5 rounded-sm border border-emerald-500 bg-emerald-500/15" />
-                Campus Boundary
+                Boundary
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setFitCampusTick((t) => t + 1)}
-              >
+              <Button type="button" size="sm" variant="outline" onClick={() => setFitCampusTick((t) => t + 1)}>
                 <Compass className="h-3.5 w-3.5" />
                 Fit Campus
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setResetViewTick((t) => t + 1)}
-              >
+              <Button type="button" size="sm" variant="outline" onClick={() => setResetViewTick((t) => t + 1)}>
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setIsFullscreen((f) => !f)}
-              >
+              <Button type="button" size="sm" variant="outline" onClick={() => setIsFullscreen((f) => !f)}>
                 {isFullscreen ? (
                   <>
                     <Minimize2 className="h-3.5 w-3.5" />
-                    Exit Fullscreen
+                    Exit
                   </>
                 ) : (
                   <>
@@ -194,13 +287,17 @@ export function CampusMapClient({
             selectedId={selectedId}
             onSelect={setSelectedId}
             isDark={resolvedTheme === "dark"}
+            infoLayer={infoLayer}
+            baseLayer={baseLayer}
             fitCampusTick={fitCampusTick}
             resetViewTick={resetViewTick}
             isFullscreen={isFullscreen}
           />
+
           <p className="text-[11px] text-muted-foreground">
-            Only buildings with verified OpenStreetMap coordinates are plotted as map markers.
-            Remaining official buildings appear in the directory fallback without invented markers.
+            Provenance policy: Only buildings with verified OpenStreetMap coordinates are plotted as
+            markers ({mappedBuildings.length} mapped). Directory-only buildings ({unmappedBuildings.length})
+            are listed in the explorer without invented coordinates.
           </p>
 
           {selected && (
@@ -208,7 +305,7 @@ export function CampusMapClient({
               <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-bold text-emerald-500">
                         {selected.code}
                       </span>
@@ -221,7 +318,9 @@ export function CampusMapClient({
                     <CardTitle className="mt-1 text-lg">{selected.name}</CardTitle>
                   </div>
                   <Badge variant={selected.openIssues > 0 ? "warning" : "default"}>
-                    {selected.openIssues} open issue(s)
+                    {selected.openIssues > 0
+                      ? `${selected.openIssues} open issue(s)`
+                      : "0 open reports"}
                   </Badge>
                 </div>
                 {selected.notes && <CardDescription>{selected.notes}</CardDescription>}
@@ -241,11 +340,13 @@ export function CampusMapClient({
                     </div>
                   </div>
                   <div className="rounded-lg bg-secondary/60 p-2.5">
-                    <div className="text-muted-foreground">Open Maintenance</div>
-                    <div className="mt-0.5 text-base font-bold">{selected.openIssues}</div>
+                    <div className="text-muted-foreground">Registered Assets</div>
+                    <div className="mt-0.5 text-base font-bold">
+                      {selected.registeredAssetsCount}
+                    </div>
                   </div>
                   <div className="rounded-lg bg-secondary/60 p-2.5">
-                    <div className="text-muted-foreground">Coordinates</div>
+                    <div className="text-muted-foreground">Verified Coordinates</div>
                     <div className="mt-0.5 font-mono text-[11px] font-semibold">
                       {selected.latitude != null && selected.longitude != null
                         ? `${Number(selected.latitude).toFixed(5)}, ${Number(selected.longitude).toFixed(5)}`
@@ -253,6 +354,17 @@ export function CampusMapClient({
                     </div>
                   </div>
                 </div>
+
+                {selected.registeredFloors.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-muted-foreground">Verified floors:</span>
+                    {selected.registeredFloors.map((f) => (
+                      <Badge key={f} variant="secondary" className="text-[10px]">
+                        {f}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Link
@@ -280,33 +392,67 @@ export function CampusMapClient({
                   )}
                 </div>
 
-                {selected.rooms && selected.rooms.length > 0 && (
+                {selected.recentIssues.length > 0 && (
+                  <div className="border-t border-border pt-3 space-y-1.5">
+                    <p className="font-semibold text-foreground">
+                      Active Maintenance Reports ({selected.openIssues})
+                    </p>
+                    {selected.recentIssues.map((iss) => (
+                      <Link
+                        key={iss.id}
+                        href={`/issues/${iss.id}`}
+                        className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 hover:bg-secondary/50"
+                      >
+                        <span className="truncate">
+                          <span className="font-mono text-emerald-500">{iss.reference_code}</span> ·{" "}
+                          {iss.title}
+                        </span>
+                        <Badge variant="secondary" className="text-[10px]">
+                          {iss.status.replace(/_/g, " ")}
+                        </Badge>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {visibleRooms.length > 0 && (
                   <div className="border-t border-border pt-3">
                     <p className="mb-2 text-xs font-semibold text-foreground">
-                      Registered Rooms &amp; Facilities ({selected.rooms.length})
+                      Registered Rooms &amp; Facilities ({visibleRooms.length})
                     </p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {selected.rooms.map((rm) => (
+                      {visibleRooms.map((rm) => (
                         <div
                           key={rm.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-2 text-[11px]"
+                          className="rounded-lg border border-border px-3 py-2.5 text-[11px] space-y-1"
                         >
-                          <div className="min-w-0">
-                            <p className="truncate font-medium">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate font-semibold">
                               <span className="font-mono text-emerald-500">{rm.room_code}</span> ·{" "}
                               {rm.name}
                             </p>
-                            <p className="text-muted-foreground">
-                              {rm.floor_label} ·{" "}
-                              {rm.capacity != null ? `${rm.capacity} seats` : "Capacity unverified"}
-                            </p>
+                            <Link
+                              href={`/issues/new?buildingId=${selected.id}&locationId=${rm.id}`}
+                              className="shrink-0 rounded border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-secondary"
+                            >
+                              Report
+                            </Link>
                           </div>
-                          <Link
-                            href={`/issues/new?buildingId=${selected.id}&locationId=${rm.id}`}
-                            className="shrink-0 rounded border border-border px-2 py-1 text-[10px] font-medium hover:bg-secondary"
-                          >
-                            Report
-                          </Link>
+                          <p className="text-muted-foreground">
+                            {rm.location_type.replace(/_/g, " ")} · {rm.floor_label} ·{" "}
+                            {rm.capacity != null ? `${rm.capacity} seats` : "Capacity not verified"}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {rm.openIssues} open issue(s) · {rm.assetCount} asset(s)
+                          </p>
+                          {rm.allocations.length > 0 && (
+                            <p className="text-[10px] text-sky-600 dark:text-sky-300">
+                              Term allocation (not live occupancy):{" "}
+                              {rm.allocations
+                                .map((a) => `${a.academic_term} ${a.section_label}`)
+                                .join(", ")}
+                            </p>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -317,7 +463,7 @@ export function CampusMapClient({
           )}
         </div>
 
-        {/* Directory Fallback */}
+        {/* Directory (Mapped + Directory-Only Clearly Separated) */}
         <Card className="lg:col-span-4">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -325,10 +471,11 @@ export function CampusMapClient({
               Campus Building Directory ({filtered.length})
             </CardTitle>
             <CardDescription>
-              Select any building—mapped or pending coordinate verification—to inspect details
+              {mappedBuildings.length} mapped on OSM · {unmappedBuildings.length} directory-only
+              (pending coordinate verification)
             </CardDescription>
           </CardHeader>
-          <CardContent className="max-h-[600px] space-y-2 overflow-y-auto">
+          <CardContent className="max-h-[680px] space-y-2 overflow-y-auto">
             {filtered.map((b) => {
               const isSelected = b.id === selected?.id;
               const isMapped = b.latitude != null && b.longitude != null;
@@ -365,7 +512,8 @@ export function CampusMapClient({
                   </div>
                   <p className="mt-1 font-medium text-foreground">{b.name}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {b.registeredRooms} registered room(s) · {b.building_type}
+                    {b.registeredRooms} room(s) · {b.registeredAssetsCount} asset(s) ·{" "}
+                    {b.building_type}
                   </p>
                 </button>
               );
