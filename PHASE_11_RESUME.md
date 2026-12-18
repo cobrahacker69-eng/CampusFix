@@ -1,5 +1,8 @@
 # CampusFix — Phase 11 Resume Checkpoint
 
 - **Current Branch:** `phase-11-product-polish`
-- **Completed:** Phases 11.1–11.7 (Audit, Design tokens, AppShell/Search/Dashboard, Advanced MSRIT Campus Map, Issues/Report/Infra/Work Orders refinements, Analytics/Staff/Notifications refinements, `/api/cron/process-schedules` + `vercel.json` + `35/35` unit tests + `42` routes compiled).
-- **Next:** Phase 11.8 (Playwright E2E, live Supabase security, multi-role E2E, Phase 11 live acceptance & screenshots, performance benchmarking, and final report).
+- **Status:** **Phase 11 Complete (Phases 11.1–11.8 Verified)**.
+- **Working Localhost URL:** `http://localhost:3000` (`next start`, 42 compiled routes).
+- **Remaining External Prerequisites:**
+  1. Set `CRON_SECRET` in production environment variables (e.g., Vercel) to enable automatic 15-minute `vercel.json` cron invocations of `/api/cron/process-schedules` (manual authenticated admin trigger works immediately without `CRON_SECRET`).
+  2. Set `NEXT_PUBLIC_APP_URL` to a public HTTPS domain (or use local LAN IP) for physical mobile QR scanning outside the host computer.
