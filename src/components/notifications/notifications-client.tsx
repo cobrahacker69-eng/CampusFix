@@ -14,6 +14,7 @@ export function NotificationsClient({
   initialItems: NotificationItem[];
 }) {
   const [items, setItems] = React.useState(initialItems);
+  const [filter, setFilter] = React.useState<"ALL" | "UNREAD">("ALL");
 
   const markRead = async (id: string) => {
     await fetch("/api/notifications", {
@@ -34,6 +35,7 @@ export function NotificationsClient({
   };
 
   const unread = items.filter((i) => !i.is_read).length;
+  const visibleItems = filter === "UNREAD" ? items.filter((i) => !i.is_read) : items;
 
   return (
     <div className="space-y-6">
@@ -54,19 +56,37 @@ export function NotificationsClient({
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
             <Bell className="h-4 w-4 text-emerald-500" />
-            Recent Activity ({items.length})
+            Active Campus Activity ({visibleItems.length})
           </CardTitle>
+          <div className="flex gap-1.5">
+            {(["ALL", "UNREAD"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilter(tab)}
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                  filter === tab
+                    ? "border-emerald-500 bg-emerald-500/15 text-emerald-500"
+                    : "border-border text-muted-foreground hover:bg-secondary"
+                }`}
+              >
+                {tab === "ALL" ? `All (${items.length})` : `Unread (${unread})`}
+              </button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent className="space-y-2.5">
-          {items.length === 0 ? (
+          {visibleItems.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
-              You have no notifications yet.
+              {filter === "UNREAD"
+                ? "All notifications in this campus have been read."
+                : "You have no notifications for the active campus yet."}
             </p>
           ) : (
-            items.map((n) => (
+            visibleItems.map((n) => (
               <div
                 key={n.id}
                 className={`flex flex-col justify-between gap-2 rounded-xl border p-4 sm:flex-row sm:items-center ${
@@ -80,7 +100,9 @@ export function NotificationsClient({
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">{n.body}</p>
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    {new Date(n.created_at).toLocaleString()}
+                    {new Date(n.created_at).toLocaleString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                    })}
                   </p>
                 </div>
 

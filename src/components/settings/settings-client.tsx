@@ -30,7 +30,13 @@ export function SettingsClient({
   activitySummary,
 }: {
   session: SessionContext;
-  activitySummary: { submittedCount: number; confirmedCount: number; openCount: number };
+  activitySummary: {
+    submittedCount: number;
+    confirmedCount: number;
+    openCount: number;
+    totalAccountSubmitted?: number;
+    totalAccountOpen?: number;
+  };
 }) {
   const router = useRouter();
   const { theme: activeTheme, applyTheme } = useCampusTheme(
@@ -357,17 +363,26 @@ export function SettingsClient({
               <div className="grid grid-cols-3 gap-2 pt-3 text-center">
                 <div className="rounded-lg bg-secondary/60 p-2.5">
                   <div className="text-base font-bold">{activitySummary.submittedCount}</div>
-                  <div className="text-[11px] text-muted-foreground">Reported</div>
+                  <div className="text-[11px] text-muted-foreground">Campus Reported</div>
                 </div>
                 <div className="rounded-lg bg-secondary/60 p-2.5">
                   <div className="text-base font-bold">{activitySummary.openCount}</div>
-                  <div className="text-[11px] text-muted-foreground">Active</div>
+                  <div className="text-[11px] text-muted-foreground">Campus Active</div>
                 </div>
                 <div className="rounded-lg bg-secondary/60 p-2.5">
                   <div className="text-base font-bold">{activitySummary.confirmedCount}</div>
                   <div className="text-[11px] text-muted-foreground">Confirmed</div>
                 </div>
               </div>
+              {activitySummary.totalAccountSubmitted !== undefined && (
+                <p className="text-[11px] text-muted-foreground">
+                  Account-wide across all campuses:{" "}
+                  <span className="font-medium text-foreground">
+                    {activitySummary.totalAccountSubmitted} reported
+                  </span>{" "}
+                  · {activitySummary.totalAccountOpen ?? 0} active
+                </p>
+              )}
 
               <p className="pt-2 text-[11px] text-muted-foreground">
                 Role and campus membership attributes are protected by PostgreSQL Row Level Security
