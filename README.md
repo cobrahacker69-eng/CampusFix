@@ -2,7 +2,8 @@
 
 <p align="center">
   <strong>Report · Track · Resolve · Improve</strong><br />
-  An auditable, multi-campus facility maintenance and operational intelligence platform built with Next.js 16, React 19, TypeScript, Tailwind CSS, Leaflet, Recharts, and Supabase (PostgreSQL + RLS + Private Storage + Realtime).
+  An auditable, multi-campus facility maintenance and operational intelligence platform built with Next.js 16, React 19, TypeScript, Tailwind CSS, Leaflet, Recharts, and Supabase (PostgreSQL + RLS + Private Storage + Realtime).<br /><br />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-emerald.svg" alt="MIT License" /></a>
 </p>
 
 > **Independent Prototype Notice:** CampusFix includes a live multi-campus workspace seeded with **Northbridge Polytechnic** (isolated fictional demo campus) and an independent **Ramaiah Institute of Technology (MSRIT), Bengaluru** prototype workspace built strictly from verified public institutional publications and OpenStreetMap data. CampusFix is **not** officially operated, endorsed, or connected to MSRIT authorities.
@@ -207,3 +208,9 @@ node scripts/validate-msrit-dataset.mjs
    - Authenticated campus administrators can also trigger schedule processing on demand from the UI.
 4. **Bootstrap First Admin**:
    - Run `node scripts/bootstrap-admin.mjs` securely against your production credentials, then sign in and rotate the temporary password.
+
+---
+
+## 11. License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details. Copyright (c) 2026 Khushal Soni.
