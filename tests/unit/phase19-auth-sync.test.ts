@@ -46,6 +46,9 @@ describe("Phase 19 authentication & workspace separation invariants", () => {
       "utf8"
     );
     expect(authPanel).toContain("handleRoleRegisterAndRequest");
+    expect(authPanel).toContain("over_email_send_rate_limit");
+    expect(authPanel).toContain("cooldownSeconds");
+    expect(authPanel).toContain("getSession()");
     expect(authPanel).not.toContain("Create &amp; Verify Account First");
     expect(callback).toContain("ensurePendingAccessRequestFromMetadata");
     expect(landing).toContain("Administrator verification");

@@ -177,6 +177,14 @@ export function AuthPanel({
     activeCampusId: string | null;
   } | null>(null);
   const [switchingWorkspace, setSwitchingWorkspace] = React.useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = React.useState(0);
+  const loadingReqRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const t = setTimeout(() => setCooldownSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldownSeconds]);
 
   // Verified session state for Request Access tab
   const [verifiedEmail, setVerifiedEmail] = React.useState<string | null>(null);
@@ -291,53 +299,43 @@ export function AuthPanel({
   };
 
   const loadAccessRequestContext = React.useCallback(async () => {
+    if (loadingReqRef.current) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user?.email) {
-      setVerifiedEmail(null);
-      setMyRequests([]);
-      return;
-    }
-    setVerifiedEmail(user.email);
-    const res = await fetch("/api/auth/access-requests");
-    if (res.ok) {
-      const json = (await res.json()) as { requests?: AccessRequestItem[] };
-      setMyRequests(json.requests ?? []);
+    loadingReqRef.current = true;
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.user?.email) {
+        setVerifiedEmail(null);
+        setMyRequests([]);
+        return;
+      }
+      setVerifiedEmail(session.user.email);
+      const res = await fetch("/api/auth/access-requests", { cache: "no-store" });
+      if (res.ok) {
+        const json = (await res.json()) as { requests?: AccessRequestItem[] };
+        setMyRequests(json.requests ?? []);
+      }
+    } finally {
+      loadingReqRef.current = false;
     }
   }, []);
 
   React.useEffect(() => {
     if (mode !== "request") return;
-    let cancelled = false;
-    (async () => {
-      const supabase = getSupabaseBrowserClient();
-      if (!supabase) return;
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (cancelled) return;
-      if (!user?.email) {
-        setVerifiedEmail(null);
-        setMyRequests([]);
-        return;
-      }
-      setVerifiedEmail(user.email);
-      const res = await fetch("/api/auth/access-requests");
-      if (!cancelled && res.ok) {
-        const json = (await res.json()) as { requests?: AccessRequestItem[] };
-        setMyRequests(json.requests ?? []);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [mode]);
+    void loadAccessRequestContext();
+  }, [mode, loadAccessRequestContext]);
 
-  const friendlyAuthError = (rawMessage: string): string => {
+  const friendlyAuthError = (
+    err: { message?: string; code?: string; status?: number } | string
+  ): string => {
+    const rawMessage = typeof err === "string" ? err : (err.message ?? "Authentication failed.");
+    const code = typeof err === "string" ? "" : (err.code ?? "").toLowerCase();
+    const status = typeof err === "string" ? undefined : err.status;
     const lower = rawMessage.toLowerCase();
+
     if (lower.includes("invalid login credentials")) {
       return "Incorrect email address or password. Please verify your credentials and try again.";
     }
@@ -347,8 +345,16 @@ export function AuthPanel({
     if (lower.includes("user already registered")) {
       return "An account with this email address already exists. Sign in or reset your password instead.";
     }
-    if (lower.includes("rate limit")) {
-      return "Too many authentication attempts. Please wait a moment before trying again.";
+    if (
+      code === "over_email_send_rate_limit" ||
+      lower.includes("email rate limit")
+    ) {
+      setCooldownSeconds((prev) => Math.max(prev, 60));
+      return "Email verification rate limit reached (HTTP 429 · over_email_send_rate_limit). Supabase's built-in mailer allows 2 emails/hour on the free tier without custom SMTP. Wait for the cooldown timer or configure custom SMTP in Supabase Auth.";
+    }
+    if (status === 429 || code === "over_request_rate_limit" || lower.includes("rate limit")) {
+      setCooldownSeconds((prev) => Math.max(prev, 30));
+      return "Authentication request rate limit reached (HTTP 429). Please wait for the cooldown timer before trying again.";
     }
     return rawMessage;
   };
@@ -385,7 +391,7 @@ export function AuthPanel({
       if (error.message.toLowerCase().includes("email not confirmed")) {
         setUnconfirmedEmail(values.email);
       }
-      setServerError(friendlyAuthError(error.message));
+      setServerError(friendlyAuthError(error));
       return;
     }
 
@@ -495,6 +501,10 @@ export function AuthPanel({
   };
 
   const handleSignUp = async (values: SignUpInput) => {
+    if (cooldownSeconds > 0) {
+      setServerError(`Please wait ${cooldownSeconds}s before submitting another registration.`);
+      return;
+    }
     const attemptId = ++authAttemptRef.current;
     setServerError(null);
     setServerSuccess(null);
@@ -529,7 +539,7 @@ export function AuthPanel({
     if (authAttemptRef.current !== attemptId) return;
 
     if (error) {
-      setServerError(friendlyAuthError(error.message));
+      setServerError(friendlyAuthError(error));
       return;
     }
 
@@ -560,6 +570,7 @@ export function AuthPanel({
   const handleRoleRegisterAndRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedRole !== "TECHNICIAN" && selectedRole !== "FACULTY") return;
+    if (reqSubmitting || cooldownSeconds > 0) return;
     const attemptId = ++authAttemptRef.current;
     setServerError(null);
     setServerSuccess(null);
@@ -641,7 +652,7 @@ export function AuthPanel({
 
       if (authAttemptRef.current !== attemptId) return;
       if (error) {
-        setServerError(friendlyAuthError(error.message));
+        setServerError(friendlyAuthError(error));
         return;
       }
 
@@ -936,14 +947,21 @@ export function AuthPanel({
         >
           <div className="flex items-start gap-2.5">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-            <span>{serverError}</span>
+            <div className="space-y-1">
+              <span>{serverError}</span>
+              {cooldownSeconds > 0 && (
+                <p className="font-mono text-[11px] text-amber-300">
+                  Retry available in {cooldownSeconds}s
+                </p>
+              )}
+            </div>
           </div>
           {unconfirmedEmail && (
             <button
               type="button"
-              disabled={resendingEmail}
+              disabled={resendingEmail || cooldownSeconds > 0}
               onClick={handleResendConfirmation}
-              className="ml-6 text-xs font-medium text-emerald-400 hover:underline cursor-pointer"
+              className="ml-6 text-xs font-medium text-emerald-400 hover:underline cursor-pointer disabled:opacity-50"
             >
               {resendingEmail ? "Resending verification email…" : "Resend confirmation email"}
             </button>
