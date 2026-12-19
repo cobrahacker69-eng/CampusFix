@@ -40,6 +40,13 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Membership not found" }, { status: 404 });
   }
 
+  if (parsed.data.role === "ADMINISTRATOR" && target.role !== "ADMINISTRATOR") {
+    return NextResponse.json(
+      { error: "Administrator privileges are restricted to the authorized platform owner." },
+      { status: 403 }
+    );
+  }
+
   if (target.user_id === ctx.user.id && !parsed.data.isActive) {
     return NextResponse.json(
       { error: "You cannot deactivate your own administrator account." },
@@ -109,7 +116,7 @@ export async function PATCH(request: Request) {
 
 const assignMemberSchema = z.object({
   email: z.string().trim().email("Enter a valid registered user email."),
-  role: z.enum(["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"]),
+  role: z.enum(["STUDENT", "FACULTY", "TECHNICIAN"]),
   departmentId: z.string().uuid().nullable().optional(),
   setAsActiveCampus: z.boolean().optional().default(true),
 });

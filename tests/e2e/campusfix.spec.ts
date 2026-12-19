@@ -22,6 +22,9 @@ test.describe("CampusFix public & route-protection journeys", () => {
       await expect(page.getByRole("tab", { name: roleTab })).toBeVisible();
     }
     await page.getByRole("tab", { name: "Administrator" }).click();
+    await expect(page.getByRole("tab", { name: "Owner Sign In" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Request Access" })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Technician" }).click();
     await expect(page.getByRole("tab", { name: "Request Access" })).toBeVisible();
     await page.getByRole("tab", { name: "Student" }).click();
 

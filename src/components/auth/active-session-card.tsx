@@ -59,6 +59,10 @@ export function ActiveSessionCard({
       <p className="mt-2 text-xs text-slate-300">
         Active Campus: <strong className="text-white">{campusName}</strong>
       </p>
+      <p className="mt-1 text-[11px] text-slate-400">
+        Tabs within the same browser profile share one session. Use separate browser profiles or
+        incognito windows to operate multiple accounts simultaneously.
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           type="button"

@@ -21,7 +21,7 @@ export function canRolePerformTransition({
   from,
   to,
   role,
-  isReporter,
+  isReporter: _isReporter,
   isAssignedTech,
 }: {
   from: IssueStatus;
@@ -30,6 +30,7 @@ export function canRolePerformTransition({
   isReporter: boolean;
   isAssignedTech: boolean;
 }): { allowed: boolean; reason?: string } {
+  void _isReporter;
   if (!isValidStatusTransition(from, to)) {
     return { allowed: false, reason: `Transition from ${from} to ${to} is not permitted.` };
   }
@@ -50,15 +51,15 @@ export function canRolePerformTransition({
   }
 
   if (to === "CLOSED") {
-    return isReporter || role === "ADMINISTRATOR"
+    return role === "ADMINISTRATOR"
       ? { allowed: true }
-      : { allowed: false, reason: "Only the original reporter or an administrator can close this issue." };
+      : { allowed: false, reason: "Only the campus administrator can approve and close completed repairs." };
   }
 
   if (to === "REOPENED") {
-    return isReporter || role === "ADMINISTRATOR"
+    return role === "ADMINISTRATOR"
       ? { allowed: true }
-      : { allowed: false, reason: "Only the original reporter or an administrator can reopen this issue." };
+      : { allowed: false, reason: "Only the campus administrator can return or reopen a complaint." };
   }
 
   return { allowed: false, reason: "Unauthorized transition." };

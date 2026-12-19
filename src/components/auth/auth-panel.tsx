@@ -55,6 +55,7 @@ export interface RolePortalMeta {
   title: string;
   shortDesc: string;
   publicSignup: boolean;
+  allowRequestAccess: boolean;
   features: string[];
   accentClass: string;
 }
@@ -65,10 +66,11 @@ export const ROLE_PORTALS: RolePortalMeta[] = [
     title: "Student",
     shortDesc: "Report campus faults, track repair updates, and confirm completed fixes.",
     publicSignup: true,
+    allowRequestAccess: false,
     features: [
       "Guided 3-step & QR room reporting",
       "MSRIT campus map & room directory",
-      "Live complaint tracking & fix verification",
+      "Live complaint tracking & status timeline",
       "Campus notices, safety alerts & analytics",
     ],
     accentClass: "text-emerald-400",
@@ -76,13 +78,14 @@ export const ROLE_PORTALS: RolePortalMeta[] = [
   {
     role: "ADMINISTRATOR",
     title: "Administrator",
-    shortDesc: "Triage incoming reports, dispatch technicians, and manage campus infrastructure.",
+    shortDesc: "Restricted platform owner control center for campus maintenance & approvals.",
     publicSignup: false,
+    allowRequestAccess: false,
     features: [
       "Priority triage queue & technician dispatch",
       "Buildings, rooms, assets, allocations & QR tags",
       "Staff roles & access request approvals",
-      "Preventive schedules, analytics & notices",
+      "Repair verification, archival & analytics",
     ],
     accentClass: "text-teal-400",
   },
@@ -91,6 +94,7 @@ export const ROLE_PORTALS: RolePortalMeta[] = [
     title: "Technician",
     shortDesc: "Accept assigned work orders, update repair progress, and upload completion photos.",
     publicSignup: false,
+    allowRequestAccess: true,
     features: [
       "Assigned repair queue & SLA deadlines",
       "Accept, start & complete work orders",
@@ -104,6 +108,7 @@ export const ROLE_PORTALS: RolePortalMeta[] = [
     title: "Faculty",
     shortDesc: "Report classroom or lab issues and monitor department facility readiness.",
     publicSignup: false,
+    allowRequestAccess: true,
     features: [
       "Classroom, lab & AV fault reporting",
       "Campus map & timetable room allocations",
@@ -617,10 +622,6 @@ export function AuthPanel({
     }
   };
 
-  const secondaryTab = activePortal.publicSignup
-    ? { value: "signup", label: "Create Account" }
-    : { value: "request", label: "Request Access" };
-
   return (
     <div
       id="auth-portal-card"
@@ -690,9 +691,28 @@ export function AuthPanel({
         <TabsList
           value={mode}
           onValueChange={(v) => switchMode(v as "signin" | "signup" | "request")}
-          items={[{ value: "signin", label: "Sign In" }, secondaryTab]}
+          items={
+            activePortal.publicSignup
+              ? [
+                  { value: "signin", label: "Sign In" },
+                  { value: "signup", label: "Create Account" },
+                ]
+              : activePortal.allowRequestAccess
+                ? [
+                    { value: "signin", label: "Sign In" },
+                    { value: "request", label: "Request Access" },
+                  ]
+                : [{ value: "signin", label: "Owner Sign In" }]
+          }
           className="mb-4 border-slate-800 bg-slate-950/70"
         />
+      )}
+
+      {selectedRole === "ADMINISTRATOR" && mode === "signin" && (
+        <div className="mb-4 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-300">
+          Administrator access is restricted strictly to the authorized platform owner. Public
+          registration and administrator access requests are disabled.
+        </div>
       )}
 
       {!isSupabaseConfigured && (
@@ -741,7 +761,7 @@ export function AuthPanel({
               </Button>
             ))}
           </div>
-          {!activePortal.publicSignup && (
+          {activePortal.allowRequestAccess && (
             <button
               type="button"
               onClick={() => {
@@ -1060,7 +1080,7 @@ export function AuthPanel({
         </form>
       )}
 
-      {mode === "request" && !activePortal.publicSignup && (
+      {mode === "request" && activePortal.allowRequestAccess && (
         <div className="space-y-3.5">
           {!verifiedEmail ? (
             <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-300">

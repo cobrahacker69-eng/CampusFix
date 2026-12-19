@@ -176,8 +176,8 @@ node scripts/validate-msrit-dataset.mjs
 | :--- | :--- | :--- |
 | **Lint** | `npm run lint` | Passed (0 errors) |
 | **TypeScript** | `npm run typecheck` | Passed (`tsc --noEmit`, 0 errors) |
-| **Unit & Security Tests** | `npm run test:run` | **10 files, 36 tests passed** (Vitest) |
-| **Production Build** | `npm run build` | Compiled **42 route entries** (`Next.js 16.5.3` Turbopack) |
+| **Unit & Security Tests** | `npm run test:run` | **10 files, 39 tests passed** (Vitest) |
+| **Production Build** | `npm run build` | Compiled **45 route entries** (`Next.js 16.5.3` Turbopack) |
 | **Browser E2E Tests** | `npm run test:e2e` | **8 tests passed** (`chromium` + `mobile-chrome`, Playwright) |
 
 ### Measured Runtime Performance (Phase 11 Production Benchmarks)
@@ -191,7 +191,8 @@ node scripts/validate-msrit-dataset.mjs
 ## 10. Deployment Guide (Vercel Hobby + Supabase)
 
 1. **Supabase Setup**:
-   - Ensure migrations `0001`–`0009` are applied on your Supabase project.
+   - Ensure migrations `0001`–`0012` are applied on your Supabase project (`0012` enforces the Single-Administrator owner model, `TECHNICIAN`/`FACULTY` access-request restriction, and centralized issue verification/archival).
+   - Multi-user concurrent sessions on the same machine should use separate browser profiles or incognito/private windows because `@supabase/ssr` authentication cookies are shared across tabs in a single browser profile.
    - In **Authentication → URL Configuration**, set **Site URL** to `https://<your-vercel-domain>` and add Redirect URLs:
      - `https://<your-vercel-domain>/auth/callback`
      - `https://<your-vercel-domain>/auth/reset-password`

@@ -44,3 +44,9 @@
   - Applied migration `0011_access_requests_and_perf_indexes.sql` and imported 4 verified OSM GeoJSON building polygons (`ARC`, `MPB`, `RES-BH`, `QUAD`).
   - Added privileged `Request Access` workflow + atomic admin review UI in `/admin/staff`, full auth form reset on role switch, `getClaims()` session fast-path, and persistent single-layer OSM map theming.
   - Verified with `lint`, `typecheck`, `test:run` (38 tests), `build` (45 routes), `test:e2e` (8/8), and live Phase 17.8/17.9 checks.
+
+- **Phase 18 — Single Administrator Security, Centralized Maintenance Lifecycle & Multi-User Integration (Complete):**
+  - Applied additive migration `0012_single_admin_and_centralized_lifecycle.sql` (`platform_owner_config`, `enforce_single_administrator()` trigger on `campus_memberships`, `role_access_requests` restricted to `TECHNICIAN`/`FACULTY`, `issues` archival columns `is_archived`/`archived_at`/`archived_reason`, and centralized `transition_issue_status()` with `CLOSED`/`REOPENED` restricted to `ADMINISTRATOR` + live workflow notifications).
+  - Enforced single-admin & centralized lifecycle in APIs/UI (`src/app/api/auth/access-requests/route.ts`, `src/app/api/admin/staff/route.ts`, `src/app/api/issues/[id]/archive/route.ts`, `src/app/api/work-orders/[id]/route.ts`, `src/lib/issues/state-machine.ts`, `src/components/auth/auth-panel.tsx`, `src/components/issues/issue-detail-client.tsx`).
+  - Documented `ROLE_PERMISSION_MATRIX.md`, `PHASE_18_SECURITY_REPORT.md`, `PHASE_18_PERFORMANCE_REPORT.md`, and `CENTRALIZED_WORKFLOW_ACCEPTANCE_REPORT.md`.
+  - Verified post-edit with `lint` (0 errors), `typecheck` (0 errors), `test:run` (10 files, 39 tests passed), `build` (45 route entries), `test:e2e` (8/8 Playwright tests passed), and live 6-context simultaneous multi-user Playwright acceptance (`PHASE18_MULTIUSER_ACCEPTANCE_PASS`, `unique_admin_users: 1`, `0` leftover test fixtures).

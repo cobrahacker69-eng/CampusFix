@@ -54,6 +54,16 @@ describe("issue lifecycle state machine", () => {
         isReporter: true,
         isAssignedTech: false,
       }).allowed
+    ).toBe(false);
+
+    expect(
+      canRolePerformTransition({
+        from: "RESOLVED_AWAITING_VERIFICATION",
+        to: "CLOSED",
+        role: "ADMINISTRATOR",
+        isReporter: false,
+        isAssignedTech: false,
+      }).allowed
     ).toBe(true);
   });
 });

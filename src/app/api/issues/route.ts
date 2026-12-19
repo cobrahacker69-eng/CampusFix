@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { createIssueSchema } from "@/lib/validators/issues";
@@ -289,6 +290,35 @@ export async function POST(request: Request) {
       },
     }),
   ]);
+
+  // Notify active campus administrator(s) of the newly submitted complaint
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (url && serviceKey) {
+    const admin = createClient(url, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: admins } = await admin
+      .from("campus_memberships")
+      .select("user_id")
+      .eq("campus_id", ctx.campus.id)
+      .eq("role", "ADMINISTRATOR")
+      .eq("is_active", true);
+    const recipients = (admins ?? []).filter((a) => a.user_id !== ctx.user.id);
+    if (recipients.length > 0) {
+      await admin.from("notifications").insert(
+        recipients.map((a) => ({
+          campus_id: ctx.campus.id,
+          user_id: a.user_id,
+          type: "NEW_ISSUE_REPORTED",
+          title: `New report: ${created.reference_code}`,
+          body: `${ctx.profile.full_name} reported "${created.title}" (${created.priority}).`,
+          link_url: `/issues/${created.id}`,
+          related_issue_id: created.id,
+        }))
+      );
+    }
+  }
 
   return NextResponse.json({ issue: created }, { status: 201 });
 }

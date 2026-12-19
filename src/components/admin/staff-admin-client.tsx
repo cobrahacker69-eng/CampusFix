@@ -377,7 +377,6 @@ export function StaffAdminClient({
               <option value="STUDENT">Student</option>
               <option value="FACULTY">Faculty</option>
               <option value="TECHNICIAN">Technician</option>
-              <option value="ADMINISTRATOR">Administrator</option>
             </Select>
             <Button type="submit" disabled={assigning}>
               {assigning ? "Provisioning…" : "Assign to Campus"}
@@ -482,7 +481,7 @@ export function StaffAdminClient({
                   <option value="STUDENT">STUDENT</option>
                   <option value="FACULTY">FACULTY</option>
                   <option value="TECHNICIAN">TECHNICIAN</option>
-                  <option value="ADMINISTRATOR">ADMINISTRATOR</option>
+                  {m.role === "ADMINISTRATOR" && <option value="ADMINISTRATOR">ADMINISTRATOR</option>}
                 </Select>
                     <Button
                       size="sm"

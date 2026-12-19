@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { workOrderActionSchema } from "@/lib/validators/issues";
@@ -48,6 +49,35 @@ export async function PATCH(
   const now = new Date().toISOString();
   const action = parsed.data.action;
 
+  const notifyAdmins = async (title: string, bodyText: string) => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !serviceKey) return;
+    const admin = createClient(url, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: admins } = await admin
+      .from("campus_memberships")
+      .select("user_id")
+      .eq("campus_id", ctx.campus.id)
+      .eq("role", "ADMINISTRATOR")
+      .eq("is_active", true);
+    const recipients = (admins ?? []).filter((a) => a.user_id !== ctx.user.id);
+    if (recipients.length > 0) {
+      await admin.from("notifications").insert(
+        recipients.map((a) => ({
+          campus_id: ctx.campus.id,
+          user_id: a.user_id,
+          type: "WORK_ORDER_PROGRESS",
+          title,
+          body: bodyText,
+          link_url: `/issues/${wo.issue_id}`,
+          related_issue_id: wo.issue_id,
+        }))
+      );
+    }
+  };
+
   if (action === "ACCEPT") {
     if (wo.status !== "PENDING_ACCEPTANCE") {
       return NextResponse.json({ error: "Work order is not pending acceptance." }, { status: 400 });
@@ -63,6 +93,10 @@ export async function PATCH(
       .select("*")
       .single();
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    await notifyAdmins(
+      "Work order accepted",
+      `${ctx.profile.full_name} accepted assigned maintenance work.`
+    );
     return NextResponse.json({ workOrder: data });
   }
 
@@ -109,6 +143,10 @@ export async function PATCH(
       p_new_status: "IN_PROGRESS",
       p_reason: parsed.data.repairNotes ?? "Technician started active repair.",
     });
+    await notifyAdmins(
+      "Repair started",
+      `${ctx.profile.full_name} started active repair work.`
+    );
     return NextResponse.json({ workOrder: data });
   }
 
@@ -140,26 +178,35 @@ export async function PATCH(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-  // Ensure issue moves through IN_PROGRESS if technician completed directly from ACCEPTED
+  // Ensure issue moves through IN_PROGRESS if technician completed directly from ACCEPTED or REOPENED
   const { data: issueRow } = await supabase
     .from("issues")
     .select("status")
     .eq("id", wo.issue_id)
     .single();
 
-  if (issueRow?.status === "ASSIGNED") {
-    await supabase.rpc("transition_issue_status", {
+  if (issueRow?.status === "ASSIGNED" || issueRow?.status === "REOPENED") {
+    const { error: inProgErr } = await supabase.rpc("transition_issue_status", {
       p_issue_id: wo.issue_id,
       p_new_status: "IN_PROGRESS",
-      p_reason: "Technician began repair.",
+      p_reason:
+        issueRow.status === "REOPENED"
+          ? "Technician resumed repair after verification feedback."
+          : "Technician began repair.",
     });
+    if (inProgErr) {
+      return NextResponse.json({ error: inProgErr.message }, { status: 400 });
+    }
   }
 
-  await supabase.rpc("transition_issue_status", {
+  const { error: resolveErr } = await supabase.rpc("transition_issue_status", {
     p_issue_id: wo.issue_id,
     p_new_status: "RESOLVED_AWAITING_VERIFICATION",
     p_reason: notes,
   });
+  if (resolveErr) {
+    return NextResponse.json({ error: resolveErr.message }, { status: 400 });
+  }
 
   return NextResponse.json({ workOrder: data });
 }

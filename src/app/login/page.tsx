@@ -24,7 +24,7 @@ const REGISTRATION_GUIDE = [
     icon: ShieldCheck,
     accent: "text-teal-400",
     steps:
-      "Sign in with a verified account, choose Administrator → Request Access with your employee ID, designation & justification, and wait for approval from an existing campus administrator.",
+      "Restricted strictly to the authorized platform owner. Public administrator registration and administrator access requests are disabled.",
   },
   {
     role: "Technician",

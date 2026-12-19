@@ -423,11 +423,11 @@ export function IssueDetailClient({
             </Button>
           )}
 
-          {permissions.isOwner && issue.status === "RESOLVED_AWAITING_VERIFICATION" && (
+          {permissions.isAdmin && issue.status === "RESOLVED_AWAITING_VERIFICATION" && (
             <>
-              <Button size="sm" onClick={() => setVerifyModal("verify")}>
+              <Button size="sm" onClick={() => setVerifyModal("admin_close")}>
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Verify Repair &amp; Close
+                Approve Repair &amp; Close
               </Button>
               <Button
                 size="sm"
@@ -435,16 +435,9 @@ export function IssueDetailClient({
                 onClick={() => setVerifyModal("reopen")}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Reopen Issue
+                Reject &amp; Return to Technician
               </Button>
             </>
-          )}
-
-          {permissions.isOwner && issue.status === "CLOSED" && (
-            <Button size="sm" variant="outline" onClick={() => setVerifyModal("reopen")}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reopen
-            </Button>
           )}
 
           {permissions.isAdmin && (
@@ -459,13 +452,49 @@ export function IssueDetailClient({
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 Override Priority
               </Button>
-              {issue.status !== "CLOSED" && (
+              {issue.status !== "CLOSED" && issue.status !== "RESOLVED_AWAITING_VERIFICATION" && (
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => setVerifyModal("admin_close")}
                 >
                   Admin Close
+                </Button>
+              )}
+              {["CLOSED", "REJECTED", "DUPLICATE"].includes(issue.status) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={submittingAction}
+                  onClick={async () => {
+                    const archived = !(issue as unknown as { is_archived?: boolean }).is_archived;
+                    const reason = archived
+                      ? window.prompt("Archive reason (recorded in audit_logs):", "Completed and verified")
+                      : "Restored to active history";
+                    if (archived && (!reason || reason.trim().length < 5)) return;
+                    setSubmittingAction(true);
+                    try {
+                      const r = await fetch(`/api/issues/${issueId}/archive`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ archived, reason }),
+                      });
+                      if (r.ok) {
+                        toast.success(archived ? "Complaint archived." : "Complaint restored.");
+                        await loadDetail();
+                        router.refresh();
+                      } else {
+                        const j = await r.json().catch(() => ({}));
+                        toast.error(j.error ?? "Archive action failed.");
+                      }
+                    } finally {
+                      setSubmittingAction(false);
+                    }
+                  }}
+                >
+                  {(issue as unknown as { is_archived?: boolean }).is_archived
+                    ? "Restore from Archive"
+                    : "Archive Report"}
                 </Button>
               )}
             </>

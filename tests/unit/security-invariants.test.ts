@@ -147,4 +147,19 @@ describe("security & authorization invariants", () => {
     expect(sql).toContain("v_req.user_id = v_reviewer");
     expect(sql).toContain("app.is_campus_admin(v_req.campus_id)");
   });
+
+  it("verifies migration 0012 enforces single administrator, no hardcoded UUID, and admin-only closure", () => {
+    const sql = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "supabase/migrations/0012_single_admin_and_centralized_lifecycle.sql"
+      ),
+      "utf8"
+    );
+    expect(sql).toContain("platform_owner_config");
+    expect(sql).toContain("enforce_single_administrator");
+    expect(sql).toContain("current_user IN ('postgres', 'supabase_admin')");
+    expect(sql).toContain("CHECK (requested_role IN ('TECHNICIAN', 'FACULTY'))");
+    expect(sql).toContain("IF p_new_status IN ('CLOSED', 'REOPENED') AND v_role <> 'ADMINISTRATOR'");
+  });
 });

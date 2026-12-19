@@ -7,7 +7,7 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 
 const createAccessRequestSchema = z.object({
   campusSlug: z.enum(["msrit-bengaluru", "northbridge-polytechnic"]),
-  requestedRole: z.enum(["ADMINISTRATOR", "TECHNICIAN", "FACULTY"]),
+  requestedRole: z.enum(["TECHNICIAN", "FACULTY"]),
   identifier: z.string().trim().min(2, "Employee or institutional ID is required.").max(60),
   department: z.string().trim().max(100).optional().nullable(),
   designation: z.string().trim().max(100).optional().nullable(),
@@ -165,6 +165,26 @@ export async function POST(request: Request) {
     target_id: inserted.id,
     metadata: { requested_role: parsed.data.requestedRole },
   });
+
+  // Notify active campus administrator(s) of new role access request
+  const { data: admins } = await admin
+    .from("campus_memberships")
+    .select("user_id")
+    .eq("campus_id", campus.id)
+    .eq("role", "ADMINISTRATOR")
+    .eq("is_active", true);
+  if (admins && admins.length > 0) {
+    await admin.from("notifications").insert(
+      admins.map((a) => ({
+        campus_id: campus.id,
+        user_id: a.user_id,
+        type: "NEW_ACCESS_REQUEST",
+        title: `New ${parsed.data.requestedRole} access request`,
+        body: `${profile.full_name} requested ${parsed.data.requestedRole} access for ${campus.name}.`,
+        link_url: "/admin/staff",
+      }))
+    );
+  }
 
   return NextResponse.json({ request: inserted }, { status: 201 });
 }
