@@ -5,6 +5,8 @@ import { sanitizeNextPath } from "@/lib/security/sanitize";
 
 const PROTECTED_PREFIXES = [
   "/dashboard",
+  "/map",
+  "/announcements",
   "/issues",
   "/work-orders",
   "/intelligence",
@@ -75,10 +77,6 @@ export async function proxy(request: NextRequest) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", sanitizeNextPath(`${pathname}${search}`));
     return NextResponse.redirect(loginUrl);
-  }
-
-  if (pathname === "/login" && isAuthenticated) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   return supabaseResponse;

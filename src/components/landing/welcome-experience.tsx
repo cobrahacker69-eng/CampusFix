@@ -238,10 +238,10 @@ export function WelcomeExperience() {
                 <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
                   <div className="flex items-center gap-2 text-xs font-semibold text-sky-400">
                     <Lock className="h-4 w-4" />
-                    Campus-Isolated RLS
+                    Private &amp; Campus-Scoped
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Row-Level Security and private storage enforce strict data boundaries.
+                    Each campus and user role sees only authorized reports, rooms, and evidence.
                   </p>
                 </div>
               </div>
@@ -305,14 +305,14 @@ export function WelcomeExperience() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                Validated State Machine
+                How CampusFix Works
               </p>
               <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                Reporting to Preventive Intelligence
+                From First Report to Verified Resolution
               </h2>
               <p className="mt-2 text-sm text-slate-400">
-                Every status change is server-validated and logged with actor, timestamp, and
-                justification—preventing silent closures or bypassed approvals.
+                Every maintenance issue follows eight transparent stages—from interactive campus
+                map or QR reporting through technician repair and reporter sign-off.
               </p>
             </div>
 
@@ -370,13 +370,18 @@ export function WelcomeExperience() {
         {/* Role Benefits */}
         <section id="roles" className="border-t border-slate-800/80 py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
+            <div className="max-w-3xl">
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                Role-Specific Workspaces
+                Role-Specific Workspaces &amp; Account Setup
               </p>
               <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
                 Built around every campus stakeholder
               </h2>
+              <p className="mt-2 text-sm text-slate-400">
+                Students register directly with email verification for immediate access.
+                Administrators, Technicians, and Faculty sign in with a verified account and submit
+                an access request for campus administrator approval.
+              </p>
             </div>
 
             <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">

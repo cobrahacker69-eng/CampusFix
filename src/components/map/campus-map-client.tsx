@@ -35,7 +35,7 @@ const LeafletMapInner = dynamic(
   () => import("@/components/map/leaflet-map-inner").then((m) => m.LeafletMapInner),
   {
     ssr: false,
-    loading: () => <Skeleton className="h-[450px] w-full rounded-xl" />,
+    loading: () => <Skeleton className="h-[540px] w-full rounded-xl" />,
   }
 );
 
@@ -123,7 +123,7 @@ export function CampusMapClient({
   }, [selected, qLower]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 overflow-x-hidden">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Interactive Campus Map &amp; Explorer</h1>
