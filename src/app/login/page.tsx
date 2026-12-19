@@ -31,14 +31,14 @@ const REGISTRATION_GUIDE = [
     icon: Wrench,
     accent: "text-sky-400",
     steps:
-      "Sign in with a verified account, choose Technician → Request Access with your employee ID & maintenance specialization, and access Work Orders once approved.",
+      "Select Technician → Request Access, register with your employee ID & maintenance specialization, verify your email, and wait for Administrator approval.",
   },
   {
     role: "Faculty",
     icon: BookOpen,
     accent: "text-violet-400",
     steps:
-      "Sign in with a verified account, choose Faculty → Request Access with your department, employee ID & designation, and access Faculty tools once approved.",
+      "Select Faculty → Request Access, register with your employee ID, department & designation, verify your email, and wait for Administrator approval.",
   },
 ];
 

@@ -31,4 +31,24 @@ describe("Phase 19 authentication & workspace separation invariants", () => {
     expect(logout).toContain('signOut({ scope: "local" })');
     expect(proxy).toContain("private, no-store, max-age=0, must-revalidate");
   });
+
+  it("provides dedicated Technician/Faculty registration and Administrator verification copy", () => {
+    const authPanel = fs.readFileSync(
+      path.join(process.cwd(), "src/components/auth/auth-panel.tsx"),
+      "utf8"
+    );
+    const callback = fs.readFileSync(
+      path.join(process.cwd(), "src/app/auth/callback/route.ts"),
+      "utf8"
+    );
+    const landing = fs.readFileSync(
+      path.join(process.cwd(), "src/components/landing/welcome-experience.tsx"),
+      "utf8"
+    );
+    expect(authPanel).toContain("handleRoleRegisterAndRequest");
+    expect(authPanel).not.toContain("Create &amp; Verify Account First");
+    expect(callback).toContain("ensurePendingAccessRequestFromMetadata");
+    expect(landing).toContain("Administrator verification");
+    expect(landing).not.toContain("student/reporter sign-off");
+  });
 });

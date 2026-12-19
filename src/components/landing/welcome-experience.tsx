@@ -58,7 +58,7 @@ const WORKFLOW_STEPS = [
   { step: "03", title: "Prioritization", detail: "Explainable rule-based urgency & SLA target" },
   { step: "04", title: "Assignment", detail: "Admin dispatch to qualified maintenance staff" },
   { step: "05", title: "Repair", detail: "Work order acceptance, notes & progress logs" },
-  { step: "06", title: "Verification", detail: "Repair evidence + student/reporter sign-off" },
+  { step: "06", title: "Verification", detail: "Repair evidence + Administrator verification" },
   { step: "07", title: "Closure", detail: "Verified vs documented admin closure audit" },
   { step: "08", title: "Intelligence", detail: "Health scoring, hotspots & recurrence rules" },
 ];
@@ -86,7 +86,7 @@ const FEATURES = [
     icon: ClipboardCheck,
     title: "Verified Repair Lifecycle",
     description:
-      "Strict state machine prevents unauthorized skips, captures repair evidence in private buckets, and lets reporters verify or reopen.",
+      "Strict state machine prevents unauthorized skips, captures repair evidence in private buckets, and routes repairs for Administrator verification or return.",
   },
   {
     icon: Activity,
@@ -112,7 +112,7 @@ function PortalRoleIcon({ role, className }: { role: UserRole; className?: strin
 const FAQS = [
   {
     q: "Who can register publicly on CampusFix?",
-    a: "Anyone with a valid email can create a Student account. Public self-registration strictly assigns the lowest-privilege Student role. Faculty, Technician, and Administrator roles are provisioned only by authorized campus administrators.",
+    a: "Anyone with a valid email can create a Student account, or register and submit an access request for Faculty or Technician review. Faculty and Technician accounts remain pending until approved by the campus administrator. Administrator access is restricted strictly to the sole platform owner.",
   },
   {
     q: "Is CampusFix an emergency dispatch service?",

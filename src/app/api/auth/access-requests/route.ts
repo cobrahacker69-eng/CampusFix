@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { ensurePendingAccessRequestFromMetadata } from "@/lib/auth/access-request-server";
 
 const createAccessRequestSchema = z.object({
   campusSlug: z.enum(["msrit-bengaluru", "northbridge-polytechnic"]),
@@ -33,6 +34,8 @@ export async function GET() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  await ensurePendingAccessRequestFromMetadata(user);
 
   const ctx = await getSessionContext();
   if (!ctx) {
