@@ -8,10 +8,10 @@
 **Live Production Demo:** https://campus-fix-pied.vercel.app  
 **GitHub Repository:** https://github.com/cobrahacker69-eng/CampusFix
 
-**CampusFix** is a full-stack Smart Campus Management & Maintenance Intelligence Platform built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, **PostgreSQL / Supabase**, **Leaflet / OpenStreetMap**, and **Recharts**. It unifies maintenance reporting, technician work-order execution, Administrator verification, preventive scheduling, QR asset tagging, and geospatial campus analytics inside a multi-campus, Row-Level Security (RLS) architecture.
+**CampusFix** is a full-stack Smart Campus Management & Maintenance Intelligence Platform built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, **PostgreSQL / Supabase**, **Leaflet / OpenStreetMap**, and **Recharts**. It unifies maintenance reporting, technician work-order execution, Administrator verification, preventive scheduling, QR asset tagging, and geospatial campus analytics inside an **MSRIT-exclusive**, Row-Level Security (RLS) architecture.
 
 > [!NOTE]
-> **Academic Prototype Disclaimer:** CampusFix includes a grounded institutional prototype dataset for **Ramaiah Institute of Technology (MSRIT), Bengaluru** (`15` buildings, `4` OSM-verified building footprints, `18` rooms/facilities, `10` documented capacities, `14` departments, and `4` term-specific room allocations) alongside an isolated **Northbridge Polytechnic University** demo campus. CampusFix is an independent academic prototype and is **not** officially operated, endorsed, or connected to MSRIT authorities.
+> **Academic Prototype Disclaimer:** CampusFix is an independent academic prototype built for **Ramaiah Institute of Technology (MSRIT), Bengaluru** (`15` buildings, `4` OSM-verified building footprints, `18` rooms/facilities, `10` documented capacities, `14` departments, and `4` term-specific room allocations). It is **not** officially operated, endorsed, or connected to MSRIT authorities.
 
 ---
 
@@ -92,7 +92,7 @@ CampusFix replaces ad-hoc ticketing with a **centralized, single-Administrator m
 | Layer | Technologies |
 | :--- | :--- |
 | **Framework & UI** | Next.js 16.5.3 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS, Lucide Icons |
-| **Backend & Database** | Supabase PostgreSQL (13 migrations `0001`–`0013`), Row-Level Security (RLS), `SECURITY DEFINER` RPCs, Zod |
+| **Backend & Database** | Supabase PostgreSQL (14 migrations `0001`–`0014`), Row-Level Security (RLS), `SECURITY DEFINER` RPCs, Zod |
 | **Auth & Email** | Supabase Auth (`@supabase/ssr`, `getClaims()`), Custom Brevo SMTP, `BroadcastChannel` session sync |
 | **Storage & Realtime** | Supabase Private Storage (`issue-attachments`, `repair-evidence`, `profile-avatars`) with signed URLs, Realtime `postgres_changes` |
 | **GIS & Analytics** | Leaflet, OpenStreetMap tiles & verified GeoJSON footprints, Recharts, Formula-safe CSV & Print-to-PDF |
@@ -180,10 +180,10 @@ stateDiagram-v2
 | :--- | :--- | :--- |
 | **Lint** | `npm run lint` | Passed (`0` errors) |
 | **TypeScript** | `npm run typecheck` | Passed (`next typegen && tsc --noEmit`, `0` errors) |
-| **Unit & Security Tests** | `npm run test:run` | **12 files, 46 tests passed** (Vitest) |
-| **Production Build** | `npm run build` | Compiled **47 route entries** (`Next.js 16.5.3` Turbopack) |
+| **Unit & Security Tests** | `npm run test:run` | **13 files, 49 tests passed** (Vitest) |
+| **Production Build** | `npm run build` | Compiled **48 route entries** (`Next.js 16.5.3` Turbopack) |
 | **Browser E2E Tests** | `npm run test:e2e` | **8 tests passed** (`chromium` + `mobile-chrome`, Playwright) |
-| **Live Production & RLS Gate** | `verify-phase21-security.mjs` & `verify-phase21-prod.mjs` | **Passed** against `https://campus-fix-pied.vercel.app` and Supabase `nbluaeeyhpdcskyiuwps` |
+| **Live Production & Auth Matrix** | `verify-v101-prod.mjs` | **Passed** against `https://campus-fix-pied.vercel.app` (`796ms` LCP, `0` CLS) |
 
 ---
 
@@ -202,7 +202,7 @@ npm run dev
 ```
 
 ### Production Deployment (Vercel + Supabase + Brevo SMTP)
-1. Apply migrations `0001`–`0013` on your Supabase project.
+1. Apply migrations `0001`–`0014` on your Supabase project (`0014` binds all users exclusively to MSRIT).
 2. In **Supabase → Authentication → URL Configuration**, set **Site URL** to `https://campus-fix-pied.vercel.app` and allow `https://campus-fix-pied.vercel.app/**` (plus `http://localhost:3000/**` for local development).
 3. Configure custom SMTP (e.g., Brevo) in **Supabase → Authentication → SMTP Settings** and paste the branded templates from `supabase/templates/`.
 4. Set `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `CRON_SECRET` in Vercel Environment Variables and deploy from `main`.
