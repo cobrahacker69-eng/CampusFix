@@ -108,4 +108,20 @@ describe("security & authorization invariants", () => {
     const proxySrc = fs.readFileSync(path.join(process.cwd(), "src/proxy.ts"), "utf8");
     expect(proxySrc).toContain("getClaims()");
   });
+
+  it("verifies migration 0009 restores BEFORE DELETE RETURN OLD while preserving admin, cross-campus, and last-admin guards", () => {
+    const sql = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0009_fix_membership_delete_trigger.sql"),
+      "utf8"
+    );
+    expect(sql).toContain("TG_OP = 'DELETE'");
+    expect(sql).toContain("RETURN OLD;");
+    expect(sql).toContain("v_is_privileged_backend");
+    expect(sql).toContain("app.is_campus_admin(OLD.campus_id)");
+    expect(sql).toContain("NEW.campus_id <> OLD.campus_id");
+    expect(sql).toContain("NEW.user_id <> OLD.user_id");
+    expect(sql).toContain("FOR UPDATE");
+    expect(sql).toContain("JOIN public.profiles p ON p.id = cm.user_id");
+    expect(sql).toContain("Cannot remove or demote the last active campus administrator");
+  });
 });

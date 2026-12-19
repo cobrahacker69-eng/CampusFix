@@ -106,7 +106,7 @@ Browser (Next.js App Router + React 19 + useCampusTheme)
    ├── API Route Handlers (/api/issues, /api/work-orders, /api/admin/*, /api/qr, /api/cron/*)
    │
    ▼
-Supabase PostgreSQL (Migrations 0001–0008)
+Supabase PostgreSQL (Migrations 0001–0009)
    ├── Row-Level Security (campus_id + role isolation via app.is_campus_admin / is_campus_staff)
    ├── Triggers (handle_new_auth_user -> STUDENT only, prevent_membership_self_escalation, status transition guard)
    ├── Workflow RPCs (create_issue_with_audit, assign_work_order, update_work_order_status, verify_or_reopen_issue)
@@ -122,6 +122,7 @@ Supabase PostgreSQL (Migrations 0001–0008)
 6. `0006_workflow_rpcs.sql` — Transactional RPCs for issue creation, duplicate confirmation, assignment, work-order transitions, and audit logging
 7. `0007_msrit_campus_metadata_and_allocations.sql` — Departments, building provenance, coordinates/polygons, room allocations
 8. `0008_phase10_operational_features.sql` — Technician specialization/availability, campus-scoped institutional metadata, preventive maintenance schedules, announcement lifecycle
+9. `0009_fix_membership_delete_trigger.sql` — Hardens `prevent_membership_self_escalation()` to return `OLD` on `BEFORE DELETE`, distinguish privileged backend/cascade roles from anonymous requests, serialize per-campus last-administrator checks, and block cross-campus `campus_id`/`user_id` reassignment
 
 ---
 
@@ -150,7 +151,7 @@ SUBMITTED ──► UNDER_REVIEW ──► ASSIGNED ──► IN_PROGRESS ──
 
 ### Prerequisites
 - Node.js 20+ and npm
-- A Supabase project with migrations `0001`–`0008` applied
+- A Supabase project with migrations `0001`–`0009` applied
 
 ### Installation
 ```bash
@@ -173,7 +174,7 @@ node scripts/validate-msrit-dataset.mjs
 | :--- | :--- | :--- |
 | **Lint** | `npm run lint` | Passed (0 errors) |
 | **TypeScript** | `npm run typecheck` | Passed (`tsc --noEmit`, 0 errors) |
-| **Unit & Security Tests** | `npm run test:run` | **10 files, 35 tests passed** (Vitest) |
+| **Unit & Security Tests** | `npm run test:run` | **10 files, 36 tests passed** (Vitest) |
 | **Production Build** | `npm run build` | Compiled **42 route entries** (`Next.js 16.5.3` Turbopack) |
 | **Browser E2E Tests** | `npm run test:e2e` | **8 tests passed** (`chromium` + `mobile-chrome`, Playwright) |
 
@@ -188,7 +189,7 @@ node scripts/validate-msrit-dataset.mjs
 ## 10. Deployment Guide (Vercel Hobby + Supabase)
 
 1. **Supabase Setup**:
-   - Ensure migrations `0001`–`0008` are applied on your Supabase project.
+   - Ensure migrations `0001`–`0009` are applied on your Supabase project.
    - In **Authentication → URL Configuration**, set **Site URL** to `https://<your-vercel-domain>` and add Redirect URLs:
      - `https://<your-vercel-domain>/auth/callback`
      - `https://<your-vercel-domain>/auth/reset-password`

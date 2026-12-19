@@ -33,19 +33,19 @@ Phase 12 prepared **CampusFix** for public GitHub portfolio publication and Verc
 
 ---
 
-## 4. Operational Workspace Integrity (Orphaned Memberships Mitigation)
+## 4. Database Integrity Repair (`0009`) & Controlled Cleanup
 
-- **Finding:** Live database inspection showed `2` active auth users (`Khushal Soni` active administrator; `Tech Tester` banned & `is_active: false`), `0` orphaned profiles, and historical `campus_memberships` rows lacking matching `profiles` rows (`BEFORE DELETE` trigger `prevent_membership_self_escalation()` in `0003_security_functions_and_triggers.sql` returns `NEW`, which evaluates to `NULL` on `DELETE` and silently cancels `DELETE` statements).
-- **Non-Destructive Code Fix Applied (No Unapproved Remote Migration):**
-  - Updated all operational `campus_memberships` queries in:
-    - `src/app/(app)/admin/staff/page.tsx`
-    - `src/app/(app)/admin/announcements/page.tsx`
-    - `src/app/(app)/intelligence/page.tsx`
-    - `src/app/(app)/issues/[id]/page.tsx`
-    - `src/app/api/admin/announcements/route.ts`
-    - `src/app/api/cron/process-schedules/route.ts`
-    - `src/app/api/issues/[id]/assign/route.ts`
-  - Added `profiles:user_id!inner(...)` inner join filtering so orphaned memberships without valid `profiles` rows can never appear in Staff & Roles, announcement recipient previews, technician dropdowns, or notification dispatches, while genuine suspended members (who retain a `profiles` row) remain visible under `INACTIVE`.
+- **Root Cause Fixed:** `prevent_membership_self_escalation()` in `0003_security_functions_and_triggers.sql` previously returned `NEW` on `BEFORE DELETE`, which evaluated to `NULL` and silently cancelled `DELETE` and `ON DELETE CASCADE` operations on `public.campus_memberships`.
+- **Migration Applied (`0009_fix_membership_delete_trigger.sql`):**
+  - Restored `RETURN OLD;` on `TG_OP = 'DELETE'`.
+  - Restricted `auth.uid() IS NULL` bypass strictly to trusted backend/cascade roles (`postgres`, `supabase_admin`, `service_role`), rejecting anonymous requests.
+  - Added `FOR UPDATE` locking on `public.campuses` and joined `profiles` + `auth.users` when verifying active administrators so concurrent demotions/deletions cannot remove the last active admin.
+  - Blocked `campus_id` and `user_id` reassignment on `UPDATE`.
+- **Controlled Cleanup & Live Verification (`CampusFix` / `nbluaeeyhpdcskyiuwps`):**
+  - Removed **95** inventoried orphaned `campus_memberships` rows (`0` operational dependencies).
+  - Verified final database counts: **`2` genuine `auth.users`**, **`2` `profiles`**, **`3` `campus_memberships`**, **`0` orphans**, with `CF-2026-1012`, `CF-2026-1008`, MSRIT infrastructure, and `audit_logs` preserved.
+  - Live security tests passed: anon/student unauthorized deletion rejected, cross-campus deletion & transfer rejected, authorized campus admin deletion succeeded, and `auth.users` `deleteUser` cascaded cleanly with `0` orphan memberships.
+- **UI Query Defense-in-Depth:** Added `profiles:user_id!inner(...)` filtering across staff, announcement, intelligence, assignment, and scheduler queries.
 
 ---
 
@@ -74,7 +74,7 @@ Updated `.env.example` to document all required variables without exposing secre
 | :--- | :--- | :--- |
 | `npm run lint` | **Passed** | 0 ESLint errors |
 | `npm run typecheck` | **Passed** | `tsc --noEmit` 0 errors |
-| `npm run test:run` | **Passed** | 10 test files, 35 unit & security tests passed |
+| `npm run test:run` | **Passed** | 10 test files, 36 unit & security tests passed |
 | `npm run build` | **Passed** | Next.js `16.5.3` Turbopack compiled 42 route entries |
 | `npm run test:e2e` | **Passed** | 8/8 Playwright tests passed (`chromium` + `mobile-chrome`) |
 | Production Screenshots | **10/10 Clean** | Captured in `docs/screenshots/` with zero credentials/PII |
@@ -85,7 +85,7 @@ Updated `.env.example` to document all required variables without exposing secre
 
 1. **Public QR Scanning:** Localhost URLs cannot be scanned by external mobile phones until deployed to a public HTTPS origin (`NEXT_PUBLIC_APP_URL`).
 2. **MSRIT Coverage:** 11 of 15 MSRIT buildings remain directory-only pending verified public coordinates; MSRIT equipment inventory starts at `0` until administrators register real assets.
-3. **Optional Future Cleanup Migration:** To allow `DELETE` on `campus_memberships` in PostgreSQL and prune historical orphaned `campus_memberships` rows, an approved additive migration can update `prevent_membership_self_escalation()` to `RETURN OLD` when `TG_OP = 'DELETE'`.
+3. **Live Database State:** `CampusFix (nbluaeeyhpdcskyiuwps)` is at migration `0009` with `0` orphaned memberships.
 
 ---
 
