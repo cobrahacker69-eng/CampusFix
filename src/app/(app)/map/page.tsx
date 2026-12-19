@@ -29,7 +29,7 @@ async function CampusMapContent() {
     supabase
       .from("locations")
       .select(
-        "id, building_id, room_code, name, floor_label, location_type, capacity, is_private_residential, verification_status"
+        "id, building_id, room_code, name, floor_label, location_type, capacity, qr_token, is_private_residential, verification_status"
       )
       .eq("campus_id", session.campus.id)
       .eq("is_active", true)
@@ -60,6 +60,7 @@ async function CampusMapContent() {
     floor_label: string;
     location_type: string;
     capacity: number | null;
+    qr_token?: string;
     is_private_residential: boolean;
     verification_status?: string;
   }>;
@@ -110,6 +111,7 @@ async function CampusMapContent() {
         floor_label: l.floor_label,
         location_type: l.location_type,
         capacity: l.capacity,
+        qr_token: l.qr_token,
         verification_status: l.verification_status,
         openIssues: bIssues.filter((i) => i.location_id === l.id).length,
         assetCount: bAssets.filter((a) => a.location_id === l.id).length,

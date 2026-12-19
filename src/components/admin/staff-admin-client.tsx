@@ -24,16 +24,41 @@ export interface MemberRow {
   } | null;
 }
 
+export interface AccessRequestRow {
+  id: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  requested_role: "ADMINISTRATOR" | "TECHNICIAN" | "FACULTY";
+  identifier: string;
+  department: string | null;
+  designation: string | null;
+  specialization: string | null;
+  justification: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_notes: string | null;
+  created_at: string;
+  reviewer?: { full_name: string } | null;
+}
+
 export function StaffAdminClient({
   initialMembers,
+  initialAccessRequests = [],
   departments = [],
   currentUserId,
 }: {
   initialMembers: MemberRow[];
+  initialAccessRequests?: AccessRequestRow[];
   departments?: Array<{ id: string; code: string; name: string; kind: string }>;
   currentUserId: string;
 }) {
   const [members, setMembers] = React.useState(initialMembers);
+  const [requests, setRequests] = React.useState<AccessRequestRow[]>(initialAccessRequests);
+  const [reqFilter, setReqFilter] = React.useState<"PENDING" | "APPROVED" | "REJECTED">("PENDING");
+  const [reviewingId, setReviewingId] = React.useState<string | null>(null);
+  const [reviewNotesMap, setReviewNotesMap] = React.useState<Record<string, string>>({});
   const [savingId, setSavingId] = React.useState<string | null>(null);
   const [roleFilter, setRoleFilter] = React.useState<string>("ALL");
   const [deptFilter, setDeptFilter] = React.useState<string>("");
@@ -147,15 +172,183 @@ export function StaffAdminClient({
     }
   };
 
+  const handleReviewRequest = async (
+    requestId: string,
+    decision: "APPROVED" | "REJECTED"
+  ) => {
+    setReviewingId(requestId);
+    try {
+      const notes = reviewNotesMap[requestId]?.trim() || null;
+      const res = await fetch("/api/auth/access-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId, decision, reviewNotes: notes }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error ?? "Could not review request.");
+        return;
+      }
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.id === requestId
+            ? {
+                ...r,
+                status: decision,
+                reviewed_by: currentUserId,
+                reviewed_at: new Date().toISOString(),
+                review_notes: notes,
+              }
+            : r
+        )
+      );
+      toast.success(
+        decision === "APPROVED"
+          ? "Access request approved and membership provisioned."
+          : "Access request rejected."
+      );
+      if (decision === "APPROVED") {
+        window.location.reload();
+      }
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
+  const pendingCount = requests.filter((r) => r.status === "PENDING").length;
+  const filteredRequests = requests.filter((r) => r.status === reqFilter);
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Campus Staff &amp; Role Provisioning</h1>
         <p className="text-sm text-muted-foreground">
-          Public registration assigns Student role only. Administrators provision Faculty,
-          Technicians, and additional Administrators here.
+          Public registration assigns Student role only. Administrators review privileged access
+          requests and manage campus roles here.
         </p>
       </div>
+
+      {/* Role Access Requests Review */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">
+                Privileged Access Requests ({pendingCount} pending)
+              </CardTitle>
+              <CardDescription>
+                Server-enforced approval with audit logging and self-approval protection.
+              </CardDescription>
+            </div>
+            <div className="flex gap-1.5">
+              {(["PENDING", "APPROVED", "REJECTED"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setReqFilter(tab)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                    reqFilter === tab
+                      ? "border-emerald-500 bg-emerald-500/15 text-emerald-500"
+                      : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tab} ({requests.filter((r) => r.status === tab).length})
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {filteredRequests.length === 0 ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              No {reqFilter.toLowerCase()} role access requests.
+            </p>
+          ) : (
+            filteredRequests.map((req) => {
+              const isSelf = req.user_id === currentUserId;
+              return (
+                <div
+                  key={req.id}
+                  className="rounded-xl border border-border bg-secondary/20 p-3.5 text-xs space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-sm text-foreground">{req.full_name}</span>
+                      <span className="text-muted-foreground">{req.email}</span>
+                      <Badge variant="info">{req.requested_role}</Badge>
+                      <Badge
+                        variant={
+                          req.status === "APPROVED"
+                            ? "default"
+                            : req.status === "REJECTED"
+                              ? "danger"
+                              : "warning"
+                        }
+                      >
+                        {req.status}
+                      </Badge>
+                    </div>
+                    <span className="text-muted-foreground">
+                      {new Date(req.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-muted-foreground">
+                    <span>ID: {req.identifier}</span>
+                    {req.department && <span>Dept: {req.department}</span>}
+                    {req.designation && <span>Designation: {req.designation}</span>}
+                    {req.specialization && <span>Specialization: {req.specialization}</span>}
+                  </div>
+                  <p className="text-foreground/90">{req.justification}</p>
+
+                  {req.status === "PENDING" ? (
+                    <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+                      <Input
+                        value={reviewNotesMap[req.id] ?? ""}
+                        onChange={(e) =>
+                          setReviewNotesMap((prev) => ({ ...prev, [req.id]: e.target.value }))
+                        }
+                        placeholder="Optional review note or rejection reason…"
+                        className="h-8 flex-1 text-xs"
+                        disabled={isSelf}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={isSelf || reviewingId === req.id}
+                          onClick={() => void handleReviewRequest(req.id, "APPROVED")}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isSelf || reviewingId === req.id}
+                          onClick={() => void handleReviewRequest(req.id, "REJECTED")}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                      {isSelf && (
+                        <span className="text-[11px] text-amber-500">
+                          Self-approval is blocked.
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-muted-foreground">
+                      Reviewed {req.reviewed_at ? new Date(req.reviewed_at).toLocaleString() : ""}
+                      {req.reviewer?.full_name ? ` by ${req.reviewer.full_name}` : ""}
+                      {req.review_notes ? ` · Note: ${req.review_notes}` : ""}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="pb-3">

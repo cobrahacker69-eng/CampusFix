@@ -9,13 +9,21 @@ test.describe("CampusFix public & route-protection journeys", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "networkidle" });
 
     await expect(
       page.getByRole("heading", { name: /Infrastructure accountability/i })
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: /Sign in to CampusFix/i })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Create Account" })).toBeVisible();
+
+    // Verify 4 role tabs & form switch to Request Access for privileged roles
+    for (const roleTab of ["Student", "Administrator", "Technician", "Faculty"]) {
+      await expect(page.getByRole("tab", { name: roleTab })).toBeVisible();
+    }
+    await page.getByRole("tab", { name: "Administrator" }).click();
+    await expect(page.getByRole("tab", { name: "Request Access" })).toBeVisible();
+    await page.getByRole("tab", { name: "Student" }).click();
 
     // Switch to Create Account tab and check validation
     await page.getByRole("tab", { name: "Create Account" }).click();

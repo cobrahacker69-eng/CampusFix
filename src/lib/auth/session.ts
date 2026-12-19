@@ -22,14 +22,42 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
     return null;
   }
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  // Fast local JWT verification via getClaims() avoids an external Auth HTTPS round-trip on every navigation;
+  // falls back to getUser() when claims are unavailable. Active memberships & bans are still verified live in Postgres.
+  let userId: string | null = null;
+  let userEmail = "";
+  let userMeta: Record<string, unknown> = {};
+  let emailConfirmedAt: string | null = null;
 
-  if (authError || !user) {
-    return null;
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const sub = claimsData?.claims?.sub;
+  if (typeof sub === "string" && sub.length > 0) {
+    userId = sub;
+    userEmail = typeof claimsData?.claims?.email === "string" ? claimsData.claims.email : "";
+    userMeta =
+      (claimsData?.claims?.user_metadata as Record<string, unknown> | undefined) ?? {};
+    const amr = claimsData?.claims?.user_metadata as { email_verified?: boolean } | undefined;
+    emailConfirmedAt = amr?.email_verified ? "verified" : null;
+  } else {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return null;
+    }
+    userId = user.id;
+    userEmail = user.email ?? "";
+    userMeta = (user.user_metadata as Record<string, unknown> | undefined) ?? {};
+    emailConfirmedAt = user.email_confirmed_at ?? null;
   }
+
+  const user = {
+    id: userId,
+    email: userEmail,
+    user_metadata: userMeta,
+    email_confirmed_at: emailConfirmedAt,
+  };
 
   const [
     { data: profile },

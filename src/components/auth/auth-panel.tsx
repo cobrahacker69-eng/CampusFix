@@ -18,8 +18,9 @@ import {
   Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { TabsList } from "@/components/ui/tabs";
 import { getPublicEnv } from "@/lib/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -62,52 +63,52 @@ export const ROLE_PORTALS: RolePortalMeta[] = [
   {
     role: "STUDENT",
     title: "Student",
-    shortDesc: "Report campus issues, track live repair progress & verify fixes.",
+    shortDesc: "Report campus faults, track repair updates, and confirm completed fixes.",
     publicSignup: true,
     features: [
-      "3-step guided & QR issue reporting",
+      "Guided 3-step & QR room reporting",
       "MSRIT campus map & room directory",
-      "Live complaint status, evidence & verification",
-      "Student campus intelligence, analytics & notices",
+      "Live complaint tracking & fix verification",
+      "Campus notices, safety alerts & analytics",
     ],
     accentClass: "text-emerald-400",
   },
   {
     role: "ADMINISTRATOR",
     title: "Administrator",
-    shortDesc: "Triage complaints, dispatch technicians & manage campus assets.",
+    shortDesc: "Triage incoming reports, dispatch technicians, and manage campus infrastructure.",
     publicSignup: false,
     features: [
       "Priority triage queue & technician dispatch",
-      "Buildings, rooms, assets, allocations & QR sheets",
-      "Staff role provisioning & campus reassignment",
-      "Preventive maintenance, analytics & announcements",
+      "Buildings, rooms, assets, allocations & QR tags",
+      "Staff roles & access request approvals",
+      "Preventive schedules, analytics & notices",
     ],
     accentClass: "text-teal-400",
   },
   {
     role: "TECHNICIAN",
     title: "Technician",
-    shortDesc: "Execute assigned work orders and upload repair proof.",
+    shortDesc: "Accept assigned work orders, update repair progress, and upload completion photos.",
     publicSignup: false,
     features: [
-      "Assigned work order queue & SLA deadlines",
-      "Accept, start & log repair progress",
+      "Assigned repair queue & SLA deadlines",
+      "Accept, start & complete work orders",
       "Private repair evidence photo uploads",
-      "Campus intelligence & preventive inspection schedules",
+      "Preventive inspection & campus map routing",
     ],
     accentClass: "text-sky-400",
   },
   {
     role: "FACULTY",
     title: "Faculty",
-    shortDesc: "Monitor classroom/lab readiness and department maintenance.",
+    shortDesc: "Report classroom or lab issues and monitor department facility readiness.",
     publicSignup: false,
     features: [
-      "Classroom, lab & projector fault reporting",
-      "Campus map & timetable room allocation lookup",
-      "Campus intelligence & facility analytics",
-      "Campus announcements & verification alerts",
+      "Classroom, lab & AV fault reporting",
+      "Campus map & timetable room allocations",
+      "Department facility analytics & health",
+      "Campus notices & repair status alerts",
     ],
     accentClass: "text-violet-400",
   },
@@ -122,7 +123,7 @@ function RoleIcon({ role, className }: { role: UserRole; className?: string }) {
 
 interface AuthPanelProps {
   nextPath?: string | null;
-  initialMode?: "signin" | "signup" | "forgot";
+  initialMode?: "signin" | "signup" | "forgot" | "request";
   reasonMessage?: string | null;
   selectedRole?: UserRole;
   onRoleChange?: (role: UserRole) => void;
@@ -136,6 +137,15 @@ interface MembershipSummary {
   role: UserRole;
 }
 
+interface AccessRequestItem {
+  id: string;
+  requested_role: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  review_notes: string | null;
+  created_at: string;
+  campuses?: { name: string } | null;
+}
+
 export function AuthPanel({
   nextPath,
   initialMode = "signin",
@@ -146,18 +156,9 @@ export function AuthPanel({
   const router = useRouter();
   const [internalRole, setInternalRole] = React.useState<UserRole>("STUDENT");
   const selectedRole = controlledRole ?? internalRole;
-  const setSelectedRole = (role: UserRole) => {
-    if (onRoleChange) onRoleChange(role);
-    else setInternalRole(role);
-    setServerError(null);
-    setServerSuccess(null);
-    setRoleMismatch(null);
-    if (role !== "STUDENT" && mode === "signup") {
-      setMode("signin");
-    }
-  };
+  const authAttemptRef = React.useRef(0);
 
-  const [mode, setMode] = React.useState<"signin" | "signup" | "forgot">(initialMode);
+  const [mode, setMode] = React.useState<"signin" | "signup" | "forgot" | "request">(initialMode);
   const [showPassword, setShowPassword] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(reasonMessage);
   const [serverSuccess, setServerSuccess] = React.useState<string | null>(null);
@@ -171,24 +172,18 @@ export function AuthPanel({
   } | null>(null);
   const [switchingWorkspace, setSwitchingWorkspace] = React.useState(false);
 
-  const activePortal = ROLE_PORTALS.find((r) => r.role === selectedRole) ?? ROLE_PORTALS[0];
+  // Verified session state for Request Access tab
+  const [verifiedEmail, setVerifiedEmail] = React.useState<string | null>(null);
+  const [myRequests, setMyRequests] = React.useState<AccessRequestItem[]>([]);
+  const [reqCampusSlug, setReqCampusSlug] = React.useState<"msrit-bengaluru" | "northbridge-polytechnic">("msrit-bengaluru");
+  const [reqIdentifier, setReqIdentifier] = React.useState("");
+  const [reqDepartment, setReqDepartment] = React.useState("");
+  const [reqDesignation, setReqDesignation] = React.useState("");
+  const [reqSpecialization, setReqSpecialization] = React.useState("");
+  const [reqJustification, setReqJustification] = React.useState("");
+  const [reqSubmitting, setReqSubmitting] = React.useState(false);
 
-  const friendlyAuthError = (rawMessage: string): string => {
-    const lower = rawMessage.toLowerCase();
-    if (lower.includes("invalid login credentials")) {
-      return "Incorrect email address or password. Please verify your credentials and try again.";
-    }
-    if (lower.includes("email not confirmed")) {
-      return "Your email address has not been verified yet. Check your inbox or resend the verification link below.";
-    }
-    if (lower.includes("user already registered")) {
-      return "An account with this email address already exists. Sign in or reset your password instead.";
-    }
-    if (lower.includes("rate limit")) {
-      return "Too many authentication attempts. Please wait a moment before trying again.";
-    }
-    return rawMessage;
-  };
+  const activePortal = ROLE_PORTALS.find((r) => r.role === selectedRole) ?? ROLE_PORTALS[0];
 
   const { appUrl, enableGoogleOAuth, isSupabaseConfigured } = getPublicEnv();
   const redirectTarget = sanitizeNextPath(nextPath, "/dashboard");
@@ -219,10 +214,133 @@ export function AuthPanel({
     defaultValues: { email: "" },
   });
 
-  const switchMode = (nextMode: "signin" | "signup" | "forgot") => {
-    if (nextMode === "signup" && selectedRole !== "STUDENT") {
-      setSelectedRole("STUDENT");
+  const resetAllFormStates = React.useCallback(
+    (nextMode: "signin" | "signup" | "forgot" | "request" = "signin") => {
+      authAttemptRef.current += 1;
+      signInForm.reset({ email: "", password: "" });
+      signUpForm.reset({
+        fullName: "",
+        email: "",
+        campusSlug: "msrit-bengaluru",
+        institution: "Ramaiah Institute of Technology (MSRIT Prototype)",
+        enrollmentOrEmployeeId: "",
+        academicDepartment: "",
+        academicYear: "",
+        contactNumber: "",
+        password: "",
+        confirmPassword: "",
+      });
+      forgotForm.reset({ email: "" });
+      setReqIdentifier("");
+      setReqDepartment("");
+      setReqDesignation("");
+      setReqSpecialization("");
+      setReqJustification("");
+      setShowPassword(false);
+      setServerError(null);
+      setServerSuccess(null);
+      setUnconfirmedEmail(null);
+      setRoleMismatch(null);
+      setMode(nextMode);
+    },
+    [signInForm, signUpForm, forgotForm]
+  );
+
+  // Sync external role changes cleanly and reset all form states immediately
+  const prevRoleRef = React.useRef<UserRole>(selectedRole);
+  React.useEffect(() => {
+    if (prevRoleRef.current !== selectedRole) {
+      prevRoleRef.current = selectedRole;
+      authAttemptRef.current += 1;
+      signInForm.reset({ email: "", password: "" });
+      signUpForm.reset({
+        fullName: "",
+        email: "",
+        campusSlug: "msrit-bengaluru",
+        institution: "Ramaiah Institute of Technology (MSRIT Prototype)",
+        enrollmentOrEmployeeId: "",
+        academicDepartment: "",
+        academicYear: "",
+        contactNumber: "",
+        password: "",
+        confirmPassword: "",
+      });
+      forgotForm.reset({ email: "" });
     }
+  }, [selectedRole, signInForm, signUpForm, forgotForm]);
+
+  const handleRoleSelect = (role: UserRole) => {
+    if (role === selectedRole) return;
+    resetAllFormStates("signin");
+    if (onRoleChange) onRoleChange(role);
+    else setInternalRole(role);
+  };
+
+  const loadAccessRequestContext = React.useCallback(async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user?.email) {
+      setVerifiedEmail(null);
+      setMyRequests([]);
+      return;
+    }
+    setVerifiedEmail(user.email);
+    const res = await fetch("/api/auth/access-requests");
+    if (res.ok) {
+      const json = (await res.json()) as { requests?: AccessRequestItem[] };
+      setMyRequests(json.requests ?? []);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (mode !== "request") return;
+    let cancelled = false;
+    (async () => {
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return;
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (cancelled) return;
+      if (!user?.email) {
+        setVerifiedEmail(null);
+        setMyRequests([]);
+        return;
+      }
+      setVerifiedEmail(user.email);
+      const res = await fetch("/api/auth/access-requests");
+      if (!cancelled && res.ok) {
+        const json = (await res.json()) as { requests?: AccessRequestItem[] };
+        setMyRequests(json.requests ?? []);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  const friendlyAuthError = (rawMessage: string): string => {
+    const lower = rawMessage.toLowerCase();
+    if (lower.includes("invalid login credentials")) {
+      return "Incorrect email address or password. Please verify your credentials and try again.";
+    }
+    if (lower.includes("email not confirmed")) {
+      return "Your email address has not been verified yet. Check your inbox or resend the verification link below.";
+    }
+    if (lower.includes("user already registered")) {
+      return "An account with this email address already exists. Sign in or reset your password instead.";
+    }
+    if (lower.includes("rate limit")) {
+      return "Too many authentication attempts. Please wait a moment before trying again.";
+    }
+    return rawMessage;
+  };
+
+  const switchMode = (nextMode: "signin" | "signup" | "forgot" | "request") => {
+    authAttemptRef.current += 1;
     setMode(nextMode);
     setServerError(null);
     setServerSuccess(null);
@@ -230,6 +348,7 @@ export function AuthPanel({
   };
 
   const handleSignIn = async (values: SignInInput) => {
+    const attemptId = ++authAttemptRef.current;
     setServerError(null);
     setServerSuccess(null);
     setUnconfirmedEmail(null);
@@ -237,9 +356,7 @@ export function AuthPanel({
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      setServerError(
-        "Supabase authentication is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY."
-      );
+      setServerError("Supabase authentication is not configured in this environment.");
       return;
     }
 
@@ -247,6 +364,8 @@ export function AuthPanel({
       email: values.email,
       password: values.password,
     });
+
+    if (authAttemptRef.current !== attemptId) return; // Ignore stale response after role switch
 
     if (error) {
       if (error.message.toLowerCase().includes("email not confirmed")) {
@@ -256,9 +375,9 @@ export function AuthPanel({
       return;
     }
 
-    // Validate actual Supabase membership & role against selected workspace
     try {
       const mRes = await fetch("/api/auth/memberships");
+      if (authAttemptRef.current !== attemptId) return;
       if (mRes.ok) {
         const mJson = (await mRes.json()) as {
           activeCampusId: string | null;
@@ -287,9 +406,10 @@ export function AuthPanel({
         }
       }
     } catch {
-      // Fall through to normal server-side session verification
+      // Proceed to server-verified session redirect
     }
 
+    if (authAttemptRef.current !== attemptId) return;
     toast.success("Signed in successfully");
     router.push(redirectTarget);
     router.refresh();
@@ -313,7 +433,8 @@ export function AuthPanel({
   const handleSignOutMismatch = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setRoleMismatch(null);
-    signInForm.reset();
+    setVerifiedEmail(null);
+    signInForm.reset({ email: "", password: "" });
   };
 
   const handleResendConfirmation = async () => {
@@ -341,13 +462,12 @@ export function AuthPanel({
   };
 
   const handleSignUp = async (values: SignUpInput) => {
+    const attemptId = ++authAttemptRef.current;
     setServerError(null);
     setServerSuccess(null);
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      setServerError(
-        "Supabase authentication is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY."
-      );
+      setServerError("Supabase authentication is not configured in this environment.");
       return;
     }
 
@@ -372,6 +492,8 @@ export function AuthPanel({
         },
       },
     });
+
+    if (authAttemptRef.current !== attemptId) return;
 
     if (error) {
       setServerError(friendlyAuthError(error.message));
@@ -402,14 +524,56 @@ export function AuthPanel({
     });
   };
 
+  const handleSubmitAccessRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedRole === "STUDENT") return;
+    const attemptId = ++authAttemptRef.current;
+    setServerError(null);
+    setServerSuccess(null);
+    setReqSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/access-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campusSlug: reqCampusSlug,
+          requestedRole: selectedRole,
+          identifier: reqIdentifier,
+          department: reqDepartment || null,
+          designation: reqDesignation || null,
+          specialization: reqSpecialization || null,
+          justification: reqJustification,
+        }),
+      });
+      const json = await res.json();
+      if (authAttemptRef.current !== attemptId) return;
+      if (!res.ok) {
+        setServerError(json.error ?? "Could not submit access request.");
+        return;
+      }
+      setServerSuccess(
+        `Your ${activePortal.title} access request is now PENDING review by a campus administrator.`
+      );
+      setReqIdentifier("");
+      setReqDepartment("");
+      setReqDesignation("");
+      setReqSpecialization("");
+      setReqJustification("");
+      await loadAccessRequestContext();
+    } finally {
+      if (authAttemptRef.current === attemptId) {
+        setReqSubmitting(false);
+      }
+    }
+  };
+
   const handleForgotPassword = async (values: ForgotPasswordInput) => {
+    const attemptId = ++authAttemptRef.current;
     setServerError(null);
     setServerSuccess(null);
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      setServerError(
-        "Supabase authentication is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY."
-      );
+      setServerError("Supabase authentication is not configured.");
       return;
     }
 
@@ -420,6 +584,7 @@ export function AuthPanel({
       redirectTo: resetRedirect.toString(),
     });
 
+    if (authAttemptRef.current !== attemptId) return;
     if (error) {
       setServerError(error.message);
       return;
@@ -452,6 +617,10 @@ export function AuthPanel({
     }
   };
 
+  const secondaryTab = activePortal.publicSignup
+    ? { value: "signup", label: "Create Account" }
+    : { value: "request", label: "Request Access" };
+
   return (
     <div
       id="auth-portal-card"
@@ -475,7 +644,7 @@ export function AuthPanel({
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => setSelectedRole(portal.role)}
+                onClick={() => handleRoleSelect(portal.role)}
                 className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 cursor-pointer ${
                   selected
                     ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-200"
@@ -497,54 +666,33 @@ export function AuthPanel({
               ? `Sign in to CampusFix — ${activePortal.title}`
               : mode === "signup"
                 ? "Create Student Account"
-                : "Reset your password"}
+                : mode === "request"
+                  ? `Request ${activePortal.title} Access`
+                  : "Reset your password"}
           </h2>
           <p className="text-xs text-slate-400">
             {mode === "signin"
               ? activePortal.shortDesc
               : mode === "signup"
-                ? "Public registration defaults to MSRIT (Prototype) with Student access."
-                : "Receive a secure password recovery link via email."}
+                ? "Register for MSRIT (Prototype) or Northbridge Demo with email verification."
+                : mode === "request"
+                  ? "Requires an existing verified account; approved by a campus administrator."
+                  : "Receive a secure password recovery link via email."}
           </p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
           <ShieldCheck className="h-3.5 w-3.5" />
-          RLS Protected
+          Protected
         </span>
       </div>
 
       {mode !== "forgot" && (
         <TabsList
           value={mode}
-          onValueChange={(v) => switchMode(v as "signin" | "signup")}
-          items={
-            activePortal.publicSignup
-              ? [
-                  { value: "signin", label: "Sign In" },
-                  { value: "signup", label: "Create Account" },
-                ]
-              : [{ value: "signin", label: `${activePortal.title} Sign In` }]
-          }
+          onValueChange={(v) => switchMode(v as "signin" | "signup" | "request")}
+          items={[{ value: "signin", label: "Sign In" }, secondaryTab]}
           className="mb-4 border-slate-800 bg-slate-950/70"
         />
-      )}
-
-      {!activePortal.publicSignup && mode === "signin" && !roleMismatch && (
-        <div className="mb-4 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-300">
-          <strong className="text-white">{activePortal.title}</strong> accounts are provisioned or
-          approved by an authorized Campus Administrator. Need a student account?{" "}
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRole("STUDENT");
-              setMode("signup");
-            }}
-            className="font-medium text-emerald-400 hover:underline cursor-pointer"
-          >
-            Register as Student
-          </button>
-          .
-        </div>
       )}
 
       {!isSupabaseConfigured && (
@@ -571,8 +719,8 @@ export function AuthPanel({
             <div>
               <p className="font-semibold text-white">Workspace Role Mismatch</p>
               <p className="mt-1 text-amber-100/90">
-                You selected <strong>{roleMismatch.expectedRole}</strong>, but your authenticated
-                account is authorized for:
+                You selected <strong>{roleMismatch.expectedRole}</strong>, but your verified
+                account is currently authorized for:
               </p>
             </div>
           </div>
@@ -593,6 +741,18 @@ export function AuthPanel({
               </Button>
             ))}
           </div>
+          {!activePortal.publicSignup && (
+            <button
+              type="button"
+              onClick={() => {
+                setRoleMismatch(null);
+                switchMode("request");
+              }}
+              className="block text-[11px] font-medium text-emerald-300 hover:underline cursor-pointer"
+            >
+              Request {activePortal.title} access with this account →
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void handleSignOutMismatch()}
@@ -636,7 +796,11 @@ export function AuthPanel({
       )}
 
       {mode === "signin" && !roleMismatch && (
-        <form onSubmit={signInForm.handleSubmit(handleSignIn)} className="space-y-3.5" noValidate>
+        <form
+          onSubmit={(e) => void signInForm.handleSubmit(handleSignIn)(e)}
+          className="space-y-3.5"
+          noValidate
+        >
           <div className="space-y-1.5">
             <Label htmlFor="signin-email" className="text-slate-200">
               Email address
@@ -653,9 +817,7 @@ export function AuthPanel({
               />
             </div>
             {signInForm.formState.errors.email && (
-              <p className="text-xs text-red-400">
-                {signInForm.formState.errors.email.message}
-              </p>
+              <p className="text-xs text-red-400">{signInForm.formState.errors.email.message}</p>
             )}
           </div>
 
@@ -711,9 +873,7 @@ export function AuthPanel({
             <>
               <div className="relative my-3 flex items-center">
                 <div className="grow border-t border-slate-800" />
-                <span className="mx-3 text-[11px] uppercase tracking-wider text-slate-500">
-                  or
-                </span>
+                <span className="mx-3 text-[11px] uppercase tracking-wider text-slate-500">or</span>
                 <div className="grow border-t border-slate-800" />
               </div>
               <Button
@@ -731,7 +891,11 @@ export function AuthPanel({
       )}
 
       {mode === "signup" && activePortal.publicSignup && (
-        <form onSubmit={signUpForm.handleSubmit(handleSignUp)} className="space-y-3" noValidate>
+        <form
+          onSubmit={(e) => void signUpForm.handleSubmit(handleSignUp)(e)}
+          className="space-y-3"
+          noValidate
+        >
           <div className="space-y-1">
             <Label htmlFor="signup-campus" className="text-xs text-slate-200">
               Select Campus *
@@ -885,12 +1049,6 @@ export function AuthPanel({
             </div>
           </div>
 
-          <p className="rounded-md border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-400">
-            Public registration creates a <strong className="text-slate-200">Student</strong> account
-            on your selected campus. Faculty, Technician, and Administrator roles are provisioned by
-            campus administrators.
-          </p>
-
           <Button
             type="submit"
             className="w-full bg-emerald-600 text-white hover:bg-emerald-500"
@@ -902,9 +1060,194 @@ export function AuthPanel({
         </form>
       )}
 
+      {mode === "request" && !activePortal.publicSignup && (
+        <div className="space-y-3.5">
+          {!verifiedEmail ? (
+            <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-300">
+              <p className="font-semibold text-white">Verified Account Required</p>
+              <p className="leading-relaxed text-slate-400">
+                To protect campus security and prevent duplicate accounts,{" "}
+                <strong className="text-slate-200">{activePortal.title}</strong> access requests
+                must be submitted from a verified CampusFix account. Requests remain{" "}
+                <strong className="text-slate-200">PENDING</strong> until approved by an authorized
+                campus administrator.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => switchMode("signin")}
+                  className="bg-emerald-600 text-white hover:bg-emerald-500"
+                >
+                  Sign In First
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    handleRoleSelect("STUDENT");
+                    setMode("signup");
+                  }}
+                  className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
+                >
+                  Create &amp; Verify Account First
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmitAccessRequest} className="space-y-3">
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+                Signed in as <strong>{verifiedEmail}</strong>. Submitting a{" "}
+                <strong>{activePortal.title}</strong> request does not grant immediate access until
+                approved.
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="req-campus" className="text-xs text-slate-200">
+                  Target Campus *
+                </Label>
+                <Select
+                  id="req-campus"
+                  value={reqCampusSlug}
+                  onChange={(e) =>
+                    setReqCampusSlug(
+                      e.target.value as "msrit-bengaluru" | "northbridge-polytechnic"
+                    )
+                  }
+                  className="h-9 border-slate-700 bg-slate-950/70 text-xs text-white"
+                >
+                  {CAMPUS_OPTIONS.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="req-id" className="text-xs text-slate-200">
+                    Employee / Institutional ID *
+                  </Label>
+                  <Input
+                    id="req-id"
+                    required
+                    value={reqIdentifier}
+                    onChange={(e) => setReqIdentifier(e.target.value)}
+                    placeholder="EMP-2026-041"
+                    className="h-9 border-slate-700 bg-slate-950/70 text-sm text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="req-dept" className="text-xs text-slate-200">
+                    Department {selectedRole === "FACULTY" ? "*" : "(Optional)"}
+                  </Label>
+                  <Input
+                    id="req-dept"
+                    required={selectedRole === "FACULTY"}
+                    value={reqDepartment}
+                    onChange={(e) => setReqDepartment(e.target.value)}
+                    placeholder="e.g., AI & Data Science / Electrical"
+                    className="h-9 border-slate-700 bg-slate-950/70 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              {selectedRole === "TECHNICIAN" ? (
+                <div className="space-y-1">
+                  <Label htmlFor="req-spec" className="text-xs text-slate-200">
+                    Maintenance Specialization *
+                  </Label>
+                  <Input
+                    id="req-spec"
+                    required
+                    value={reqSpecialization}
+                    onChange={(e) => setReqSpecialization(e.target.value)}
+                    placeholder="e.g., Electrical, HVAC, Projectors & AV"
+                    className="h-9 border-slate-700 bg-slate-950/70 text-sm text-white"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <Label htmlFor="req-desig" className="text-xs text-slate-200">
+                    Designation *
+                  </Label>
+                  <Input
+                    id="req-desig"
+                    required
+                    value={reqDesignation}
+                    onChange={(e) => setReqDesignation(e.target.value)}
+                    placeholder={
+                      selectedRole === "ADMINISTRATOR"
+                        ? "e.g., Estate Officer / Maintenance Lead"
+                        : "e.g., Assistant Professor"
+                    }
+                    className="h-9 border-slate-700 bg-slate-950/70 text-sm text-white"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label htmlFor="req-just" className="text-xs text-slate-200">
+                  Justification *
+                </Label>
+                <Textarea
+                  id="req-just"
+                  required
+                  rows={2}
+                  value={reqJustification}
+                  onChange={(e) => setReqJustification(e.target.value)}
+                  placeholder="Briefly explain your operational role on this campus…"
+                  className="border-slate-700 bg-slate-950/70 text-xs text-white"
+                />
+              </div>
+
+              <Button
+                type="submit"
+                disabled={reqSubmitting}
+                className="w-full bg-emerald-600 text-white hover:bg-emerald-500"
+              >
+                {reqSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Submit {activePortal.title} Access Request
+              </Button>
+            </form>
+          )}
+
+          {myRequests.length > 0 && (
+            <div className="space-y-1.5 border-t border-slate-800 pt-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Your Access Request Status
+              </p>
+              {myRequests.slice(0, 3).map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-[11px]"
+                >
+                  <span>
+                    {r.requested_role} {r.campuses?.name ? `· ${r.campuses.name}` : ""}
+                  </span>
+                  <Badge
+                    variant={
+                      r.status === "APPROVED"
+                        ? "default"
+                        : r.status === "REJECTED"
+                          ? "danger"
+                          : "warning"
+                    }
+                  >
+                    {r.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {mode === "forgot" && (
         <form
-          onSubmit={forgotForm.handleSubmit(handleForgotPassword)}
+          onSubmit={(e) => void forgotForm.handleSubmit(handleForgotPassword)(e)}
           className="space-y-3.5"
           noValidate
         >

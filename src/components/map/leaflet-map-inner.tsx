@@ -15,6 +15,7 @@ export interface MapRoomSummary {
   floor_label: string;
   location_type: string;
   capacity: number | null;
+  qr_token?: string;
   verification_status?: string;
   openIssues: number;
   assetCount: number;
@@ -42,6 +43,9 @@ export interface MapBuildingItem extends Building {
   registeredAssetsCount: number;
   assetsAttentionCount: number;
   documentedCapacityTotal: number | null;
+  footprint_geojson?: { type: "Polygon"; coordinates: number[][][] } | null;
+  footprint_source?: string | null;
+  footprint_verified_at?: string | null;
   rooms: MapRoomSummary[];
   recentIssues: MapBuildingIssueSummary[];
 }
@@ -155,29 +159,8 @@ export function LeafletMapInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [centerLat, centerLon, boundaryGeojson]);
 
-  // Swap base tile layer cleanly on theme or baseLayer change
-  React.useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (tileRef.current) {
-      map.removeLayer(tileRef.current);
-    }
-    const tileCfg = getTileConfig(baseLayer, isDark);
-    let errCount = 0;
-    const nextTile = L.tileLayer(tileCfg.url, {
-      attribution: tileCfg.attribution,
-      maxZoom: 19,
-    });
-    nextTile.on("tileerror", () => {
-      errCount += 1;
-      if (errCount >= 4) setTileUnavailable(true);
-    });
-    nextTile.on("tileload", () => {
-      setTileUnavailable(false);
-    });
-    nextTile.addTo(map);
-    tileRef.current = nextTile;
-  }, [baseLayer, isDark]);
+  // Base tile layer uses a single persistent OSM tile instance; dark/light styling toggles via CSS (.campusfix-dark-tiles)
+  // so switching themes never clears cached tiles or triggers redundant OpenStreetMap tile requests.
 
   // Fit to campus boundary
   React.useEffect(() => {
@@ -242,13 +225,32 @@ export function LeafletMapInner({
         radius = isSelected ? 15 : Math.min(18, 10 + b.openIssues * 2 + b.criticalHighIssues * 2);
         labelSuffix = `${b.openIssues} (${b.criticalHighIssues} crit)`;
       } else {
-        // maintenance
+        // maintenance (neutral slate/teal when 0 open so unreported buildings aren't falsely marked healthy)
         color =
           b.criticalHighIssues >= 1 || b.openIssues >= 3
             ? "#ef4444"
             : b.openIssues > 0
               ? "#f59e0b"
-              : "#10b981";
+              : "#14b8a6";
+      }
+
+      // Render verified OpenStreetMap GeoJSON building footprint polygon when available
+      if (b.footprint_geojson?.coordinates?.[0]?.length) {
+        const polyLatLngs = b.footprint_geojson.coordinates[0].map(
+          ([lon, lat]) => [lat, lon] as [number, number]
+        );
+        const footprint = L.polygon(polyLatLngs, {
+          color: isSelected ? "#ffffff" : color,
+          weight: isSelected ? 3 : 2,
+          opacity: 0.95,
+          fillColor: color,
+          fillOpacity: isSelected ? 0.42 : 0.22,
+        });
+        footprint.on("click", () => onSelect(b.id));
+        footprint.bindPopup(
+          `<strong>${b.code} · ${b.name}</strong><br/>Type: ${b.building_type} · Rooms: ${b.registeredRooms}<br/>Open issues: ${b.openIssues} · Assets: ${b.registeredAssetsCount}`
+        );
+        footprint.addTo(group);
       }
 
       const marker = L.circleMarker([Number(b.latitude), Number(b.longitude)], {
@@ -299,7 +301,7 @@ export function LeafletMapInner({
         ref={containerRef}
         className={`w-full rounded-xl border border-border z-10 ${
           useDarkTiles ? "campusfix-dark-tiles" : ""
-        } ${isFullscreen ? "h-[78vh]" : "h-[450px]"}`}
+        } ${isFullscreen ? "h-[78vh]" : "h-[540px]"}`}
         aria-label="Interactive OpenStreetMap campus map"
       />
     </div>

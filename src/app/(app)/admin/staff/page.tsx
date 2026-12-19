@@ -9,7 +9,7 @@ async function StaffAdminContent() {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return <p className="text-sm text-muted-foreground">Supabase not configured.</p>;
 
-  const [{ data }, { data: departments }] = await Promise.all([
+  const [{ data }, { data: departments }, { data: accessRequests }] = await Promise.all([
     supabase
       .from("campus_memberships")
       .select(
@@ -22,11 +22,17 @@ async function StaffAdminContent() {
       .select("id, code, name, kind")
       .eq("campus_id", session.campus.id)
       .order("name"),
+    supabase
+      .from("role_access_requests")
+      .select("*, reviewer:reviewed_by(full_name)")
+      .eq("campus_id", session.campus.id)
+      .order("created_at", { ascending: false }),
   ]);
 
   return (
     <StaffAdminClient
       initialMembers={(data ?? []) as unknown as MemberRow[]}
+      initialAccessRequests={(accessRequests ?? []) as unknown as never[]}
       departments={(departments ?? []) as Array<{ id: string; code: string; name: string; kind: string }>}
       currentUserId={session.user.id}
     />

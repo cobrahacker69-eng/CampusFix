@@ -40,3 +40,7 @@
   - Removed CARTO `API KEY REQUIRED` map tiles; switched to authorized OpenStreetMap tiles with CSS dark-mode styling, `tileerror` fallback, and fictional campus schematic for Northbridge.
   - Built complete Student Workspace (added `/announcements` notice board + `STUDENT` access to `/intelligence` and `/analytics`).
   - Verified with `lint`, `typecheck`, `test:run` (37 tests), `build` (44 routes), `test:e2e` (8/8), and live/visual Phase 17 Playwright checks.
+- **Phase 17.8 & 17.9 — Access Requests, Performance & MSRIT GIS Map (2026-12-19)**:
+  - Applied migration `0011_access_requests_and_perf_indexes.sql` and imported 4 verified OSM GeoJSON building polygons (`ARC`, `MPB`, `RES-BH`, `QUAD`).
+  - Added privileged `Request Access` workflow + atomic admin review UI in `/admin/staff`, full auth form reset on role switch, `getClaims()` session fast-path, and persistent single-layer OSM map theming.
+  - Verified with `lint`, `typecheck`, `test:run` (38 tests), `build` (45 routes), `test:e2e` (8/8), and live Phase 17.8/17.9 checks.

@@ -88,6 +88,7 @@ export function CampusMapClient({
   const [fitCampusTick, setFitCampusTick] = React.useState(0);
   const [resetViewTick, setResetViewTick] = React.useState(0);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
+  const [showExplorer, setShowExplorer] = React.useState(true);
   const [selectedId, setSelectedId] = React.useState<string | null>(
     buildings.find((b) => b.latitude != null && b.longitude != null)?.id ?? buildings[0]?.id ?? null
   );
@@ -209,7 +210,9 @@ export function CampusMapClient({
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
         {/* Map + Selected Building Explorer */}
-        <div className={`space-y-4 ${isFullscreen ? "lg:col-span-12" : "lg:col-span-8"}`}>
+        <div
+          className={`space-y-4 ${isFullscreen || !showExplorer ? "lg:col-span-12" : "lg:col-span-8"}`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               {infoLayer === "facilities" ? (
@@ -265,6 +268,15 @@ export function CampusMapClient({
               <Button type="button" size="sm" variant="outline" onClick={() => setResetViewTick((t) => t + 1)}>
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowExplorer((s) => !s)}
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                {showExplorer ? "Hide Explorer" : `Explorer (${filtered.length})`}
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setIsFullscreen((f) => !f)}>
                 {isFullscreen ? (
@@ -433,6 +445,20 @@ export function CampusMapClient({
                   >
                     View Building Issues
                   </Link>
+                  <Link
+                    href="/analytics"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium hover:bg-secondary"
+                  >
+                    Analytics
+                  </Link>
+                  {isAdmin && (
+                    <Link
+                      href="/admin/locations"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium hover:bg-secondary"
+                    >
+                      Edit Metadata &amp; QR
+                    </Link>
+                  )}
                   {selected.source_url && (
                     <a
                       href={selected.source_url}
@@ -484,12 +510,22 @@ export function CampusMapClient({
                               <span className="font-mono text-emerald-500">{rm.room_code}</span> ·{" "}
                               {rm.name}
                             </p>
-                            <Link
-                              href={`/issues/new?buildingId=${selected.id}&locationId=${rm.id}`}
-                              className="shrink-0 rounded border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-secondary"
-                            >
-                              Report
-                            </Link>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {rm.qr_token && (
+                                <Link
+                                  href={`/report/qr/${rm.qr_token}`}
+                                  className="rounded border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-secondary"
+                                >
+                                  QR
+                                </Link>
+                              )}
+                              <Link
+                                href={`/issues/new?buildingId=${selected.id}&locationId=${rm.id}`}
+                                className="rounded border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-secondary"
+                              >
+                                Report
+                              </Link>
+                            </div>
                           </div>
                           <p className="text-muted-foreground">
                             {rm.location_type.replace(/_/g, " ")} · {rm.floor_label} ·{" "}
@@ -517,7 +553,8 @@ export function CampusMapClient({
         </div>
 
         {/* Directory (Mapped + Directory-Only Clearly Separated) */}
-        <Card className="lg:col-span-4">
+        {!isFullscreen && showExplorer && (
+          <Card className="lg:col-span-4">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Building2 className="h-4 w-4 text-emerald-500" />
@@ -573,6 +610,7 @@ export function CampusMapClient({
             })}
           </CardContent>
         </Card>
+        )}
       </div>
     </div>
   );

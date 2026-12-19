@@ -134,4 +134,17 @@ describe("security & authorization invariants", () => {
     expect(sql).toContain("INSERT INTO public.user_preferences (user_id, active_campus_id)");
     expect(sql).toContain("'STUDENT'");
   });
+
+  it("verifies migration 0011 enforces atomic access request review, no self-approval, and no broad client UPDATE", () => {
+    const sql = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0011_access_requests_and_perf_indexes.sql"),
+      "utf8"
+    );
+    expect(sql).toContain("idx_role_access_requests_unique_pending");
+    expect(sql).toContain("CREATE POLICY role_access_requests_update ON public.role_access_requests");
+    expect(sql).toContain("USING (FALSE)");
+    expect(sql).toContain("review_role_access_request");
+    expect(sql).toContain("v_req.user_id = v_reviewer");
+    expect(sql).toContain("app.is_campus_admin(v_req.campus_id)");
+  });
 });

@@ -66,3 +66,9 @@
 
 1. **Production Deployment Pending:** All Phase 17 code changes are verified locally and committed to `main` (`0010` applied on Supabase); awaiting user approval to `git push origin main` and trigger Vercel redeployment.
 2. **Real Inbox Email Delivery & Physical Phone QR Scan:** Require manual verification after production deployment.
+
+## Phase 17.8 & 17.9 Addendum (2026-12-19)
+
+- **Migration `0011_access_requests_and_perf_indexes.sql`:** Applied to `CampusFix` (`nbluaeeyhpdcskyiuwps`). Added `role_access_requests` (requiring verified `user_id`, unique pending index, and atomic `review_role_access_request()` RPC blocking self-approval, cross-campus approval, and duplicate approvals), `buildings.footprint_geojson`/`footprint_source`/`footprint_verified_at`, and composite indexes for `notifications` and `work_orders`.
+- **Auth & Performance:** Added `Request Access` workflow for `ADMINISTRATOR`, `TECHNICIAN`, and `FACULTY` roles, complete form/error/pending-request reset on role switching, `Access Requests` review panel in `/admin/staff`, and fast local JWT `getClaims()` validation in `src/lib/auth/session.ts`.
+- **Final Verification:** `lint` (0 errors), `typecheck` (0 errors), `test:run` (10 files, 38 tests), `build` (45 routes), `test:e2e` (8/8 Playwright tests), and live Phase 17.8/17.9 checks all passed with `0` leftover test fixtures.
