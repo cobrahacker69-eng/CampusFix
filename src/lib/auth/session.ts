@@ -154,6 +154,31 @@ export async function requireSessionContext(
   if (!ctx) {
     redirect(redirectToIfUnauth);
   }
+
+  // Prevent Technician/Faculty applicants with a PENDING access request from
+  // bypassing /auth/pending-approval via their default STUDENT membership.
+  if (
+    ctx.role === "STUDENT" &&
+    !ctx.memberships.some(
+      (m) => m.role === "TECHNICIAN" || m.role === "FACULTY" || m.role === "ADMINISTRATOR"
+    )
+  ) {
+    const supabase = await createSupabaseServerClient();
+    if (supabase) {
+      const { data: pendingReq } = await supabase
+        .from("role_access_requests")
+        .select("id")
+        .eq("user_id", ctx.user.id)
+        .eq("status", "PENDING")
+        .in("requested_role", ["TECHNICIAN", "FACULTY"])
+        .limit(1)
+        .maybeSingle();
+      if (pendingReq) {
+        redirect("/auth/pending-approval");
+      }
+    }
+  }
+
   if (allowedRoles && !allowedRoles.includes(ctx.role)) {
     redirect("/dashboard?forbidden=1");
   }

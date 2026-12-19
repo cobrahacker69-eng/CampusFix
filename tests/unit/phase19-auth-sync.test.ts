@@ -51,7 +51,15 @@ describe("Phase 19 authentication & workspace separation invariants", () => {
     expect(authPanel).toContain("getSession()");
     expect(authPanel).not.toContain("Create &amp; Verify Account First");
     expect(callback).toContain("ensurePendingAccessRequestFromMetadata");
+    expect(callback).toContain("token_hash");
+    expect(callback).toContain("getTrustedServerOrigin");
     expect(landing).toContain("Administrator verification");
     expect(landing).not.toContain("student/reporter sign-off");
+
+    const sessionFile = fs.readFileSync(
+      path.join(process.cwd(), "src/lib/auth/session.ts"),
+      "utf8"
+    );
+    expect(sessionFile).toContain("/auth/pending-approval");
   });
 });

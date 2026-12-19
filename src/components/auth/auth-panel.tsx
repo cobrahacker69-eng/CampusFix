@@ -25,6 +25,7 @@ import { TabsList } from "@/components/ui/tabs";
 import { getPublicEnv } from "@/lib/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { broadcastAuthChange } from "@/lib/auth/session-sync";
+import { getTrustedClientOrigin } from "@/lib/auth/origin";
 import { sanitizeNextPath } from "@/lib/security/sanitize";
 import {
   forgotPasswordSchema,
@@ -477,20 +478,26 @@ export function AuthPanel({
   };
 
   const handleResendConfirmation = async () => {
-    if (!unconfirmedEmail) return;
+    if (!unconfirmedEmail || cooldownSeconds > 0) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setResendingEmail(true);
     try {
-      const callbackUrl = new URL("/auth/callback", window.location.origin || appUrl);
-      callbackUrl.searchParams.set("next", redirectTarget);
+      const origin = getTrustedClientOrigin(appUrl);
+      const callbackUrl = new URL("/auth/callback", origin);
+      callbackUrl.searchParams.set(
+        "next",
+        selectedRole === "TECHNICIAN" || selectedRole === "FACULTY"
+          ? "/auth/pending-approval"
+          : redirectTarget
+      );
       const { error } = await supabase.auth.resend({
         type: "signup",
         email: unconfirmedEmail,
         options: { emailRedirectTo: callbackUrl.toString() },
       });
       if (error) {
-        setServerError(friendlyAuthError(error.message));
+        setServerError(friendlyAuthError(error));
       } else {
         setServerError(null);
         setServerSuccess(`Verification email resent to ${unconfirmedEmail}. Check your inbox.`);
@@ -516,7 +523,7 @@ export function AuthPanel({
 
     const chosenCampus =
       CAMPUS_OPTIONS.find((c) => c.slug === values.campusSlug) ?? CAMPUS_OPTIONS[0];
-    const callbackUrl = new URL("/auth/callback", window.location.origin || appUrl);
+    const callbackUrl = new URL("/auth/callback", getTrustedClientOrigin(appUrl));
     callbackUrl.searchParams.set("next", redirectTarget);
 
     const { data, error } = await supabase.auth.signUp({
@@ -622,7 +629,7 @@ export function AuthPanel({
     try {
       const chosenCampus =
         CAMPUS_OPTIONS.find((c) => c.slug === reqCampusSlug) ?? CAMPUS_OPTIONS[0];
-      const callbackUrl = new URL("/auth/callback", window.location.origin || appUrl);
+      const callbackUrl = new URL("/auth/callback", getTrustedClientOrigin(appUrl));
       callbackUrl.searchParams.set("next", "/auth/pending-approval");
 
       const { data, error } = await supabase.auth.signUp({
@@ -739,7 +746,7 @@ export function AuthPanel({
       return;
     }
 
-    const resetRedirect = new URL("/auth/callback", window.location.origin || appUrl);
+    const resetRedirect = new URL("/auth/callback", getTrustedClientOrigin(appUrl));
     resetRedirect.searchParams.set("next", "/auth/reset-password");
 
     const { error } = await supabase.auth.resetPasswordForEmail(values.email, {
