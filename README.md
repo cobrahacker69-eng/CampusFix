@@ -3,6 +3,7 @@
 <p align="center">
   <strong>Report · Track · Resolve · Improve</strong><br />
   An auditable, multi-campus facility maintenance and operational intelligence platform built with Next.js 16, React 19, TypeScript, Tailwind CSS, Leaflet, Recharts, and Supabase (PostgreSQL + RLS + Private Storage + Realtime).<br /><br />
+  <a href="https://github.com/cobrahacker69-eng/CampusFix/actions/workflows/ci.yml"><img src="https://github.com/cobrahacker69-eng/CampusFix/actions/workflows/ci.yml/badge.svg" alt="CampusFix CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-emerald.svg" alt="MIT License" /></a>
 </p>
 
