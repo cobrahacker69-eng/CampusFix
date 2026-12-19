@@ -20,7 +20,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { Input, Label, Textarea } from "@/components/ui/input";
 import { TabsList } from "@/components/ui/tabs";
 import { getPublicEnv } from "@/lib/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -37,20 +37,23 @@ import {
 } from "@/lib/validators/auth";
 import type { UserRole } from "@/types/domain";
 
-export const CAMPUS_OPTIONS = [
-  {
-    slug: "msrit-bengaluru" as const,
-    label: "Ramaiah Institute of Technology (MSRIT Prototype) — Default",
-    institution: "Ramaiah Institute of Technology (MSRIT Prototype)",
-    isDemo: false,
-  },
-  {
-    slug: "northbridge-polytechnic" as const,
-    label: "Northbridge Polytechnic University (Fictional Demo Campus)",
-    institution: "Northbridge Polytechnic University",
-    isDemo: true,
-  },
-];
+export const MSRIT_CAMPUS = {
+  slug: "msrit-bengaluru" as const,
+  label: "Ramaiah Institute of Technology (MSRIT Prototype)",
+  institution: "Ramaiah Institute of Technology (MSRIT Prototype)",
+};
+
+export const CAMPUS_OPTIONS = [MSRIT_CAMPUS];
+
+export type AuthFlowState =
+  | "signed_out"
+  | "authenticating"
+  | "verifying_membership"
+  | "pending_approval"
+  | "authorized"
+  | "role_mismatch"
+  | "signing_out"
+  | "error";
 
 export interface RolePortalMeta {
   role: UserRole;
@@ -136,14 +139,6 @@ interface AuthPanelProps {
   onRoleChange?: (role: UserRole) => void;
 }
 
-interface MembershipSummary {
-  id: string;
-  campusId: string;
-  campusSlug: string;
-  campusName: string;
-  role: UserRole;
-}
-
 interface AccessRequestItem {
   id: string;
   requested_role: string;
@@ -174,16 +169,20 @@ export function AuthPanel({
   const [resendingEmail, setResendingEmail] = React.useState(false);
   const [roleMismatch, setRoleMismatch] = React.useState<{
     expectedRole: UserRole;
-    memberships: MembershipSummary[];
-    activeCampusId: string | null;
+    actualRole: UserRole;
+    message: string;
   } | null>(null);
-  const [switchingWorkspace, setSwitchingWorkspace] = React.useState(false);
+  const [authState, setAuthState] = React.useState<AuthFlowState>("signed_out");
   const loadingReqRef = React.useRef(false);
+  const isAuthBusy =
+    authState === "authenticating" ||
+    authState === "verifying_membership" ||
+    authState === "signing_out";
 
   // Verified session state for Request Access tab
   const [verifiedEmail, setVerifiedEmail] = React.useState<string | null>(null);
   const [myRequests, setMyRequests] = React.useState<AccessRequestItem[]>([]);
-  const [reqCampusSlug, setReqCampusSlug] = React.useState<"msrit-bengaluru" | "northbridge-polytechnic">("msrit-bengaluru");
+  const reqCampusSlug = MSRIT_CAMPUS.slug;
   const [reqFullName, setReqFullName] = React.useState("");
   const [reqEmail, setReqEmail] = React.useState("");
   const [reqIdentifier, setReqIdentifier] = React.useState("");
@@ -286,7 +285,8 @@ export function AuthPanel({
   }, [selectedRole, signInForm, signUpForm, forgotForm]);
 
   const handleRoleSelect = (role: UserRole) => {
-    if (role === selectedRole) return;
+    if (role === selectedRole || isAuthBusy) return;
+    setAuthState("signed_out");
     resetAllFormStates("signin");
     if (onRoleChange) onRoleChange(role);
     else setInternalRole(role);
@@ -352,7 +352,9 @@ export function AuthPanel({
   };
 
   const switchMode = (nextMode: "signin" | "signup" | "forgot" | "request") => {
+    if (isAuthBusy) return;
     authAttemptRef.current += 1;
+    setAuthState("signed_out");
     setMode(nextMode);
     setServerError(null);
     setServerSuccess(null);
@@ -360,112 +362,92 @@ export function AuthPanel({
   };
 
   const handleSignIn = async (values: SignInInput) => {
+    if (isAuthBusy) return;
     const attemptId = ++authAttemptRef.current;
     setServerError(null);
     setServerSuccess(null);
     setUnconfirmedEmail(null);
     setRoleMismatch(null);
-
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setServerError("Supabase authentication is not configured in this environment.");
-      return;
-    }
-
-    const { error } = await supabase.auth.signInWithPassword({
-      email: values.email,
-      password: values.password,
-    });
-
-    if (authAttemptRef.current !== attemptId) return; // Ignore stale response after role switch
-
-    if (error) {
-      if (error.message.toLowerCase().includes("email not confirmed")) {
-        setUnconfirmedEmail(values.email);
-      }
-      setServerError(friendlyAuthError(error));
-      return;
-    }
+    setAuthState("authenticating");
 
     try {
-      const mRes = await fetch("/api/auth/memberships");
-      if (authAttemptRef.current !== attemptId) return;
-      if (mRes.ok) {
-        const mJson = (await mRes.json()) as {
-          activeCampusId: string | null;
-          memberships: MembershipSummary[];
-        };
-        const activeMem =
-          mJson.memberships.find((m) => m.campusId === mJson.activeCampusId) ??
-          mJson.memberships[0];
-
-        if (activeMem && activeMem.role !== selectedRole) {
-          const matchingCampus = mJson.memberships.find((m) => m.role === selectedRole);
-          if (matchingCampus) {
-            await fetch("/api/campus/switch", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ campusId: matchingCampus.campusId }),
-            });
-          } else if (mJson.memberships.length > 0) {
-            if (selectedRole === "TECHNICIAN" || selectedRole === "FACULTY") {
-              const reqRes = await fetch("/api/auth/access-requests", { cache: "no-store" });
-              if (reqRes.ok) {
-                const reqJson = (await reqRes.json()) as { requests?: AccessRequestItem[] };
-                const hasRoleReq = (reqJson.requests ?? []).some(
-                  (r) => r.requested_role === selectedRole
-                );
-                if (hasRoleReq) {
-                  broadcastAuthChange("SIGNED_IN", null);
-                  window.location.replace("/auth/pending-approval");
-                  return;
-                }
-              }
-            }
-            setRoleMismatch({
-              expectedRole: selectedRole,
-              memberships: mJson.memberships,
-              activeCampusId: mJson.activeCampusId,
-            });
-            return;
-          }
-        }
-      }
-    } catch {
-      // Proceed to server-verified session redirect
-    }
-
-    if (authAttemptRef.current !== attemptId) return;
-    toast.success("Signed in successfully");
-    broadcastAuthChange("SIGNED_IN", null);
-    window.location.replace(redirectTarget);
-  };
-
-  const handleContinueAuthorized = async (campusId: string) => {
-    setSwitchingWorkspace(true);
-    try {
-      await fetch("/api/campus/switch", {
+      setAuthState("verifying_membership");
+      const res = await fetch("/api/auth/portal-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ campusId }),
+        cache: "no-store",
+        body: JSON.stringify({
+          email: values.email.trim(),
+          password: values.password,
+          expectedRole: selectedRole,
+        }),
       });
-      broadcastAuthChange("SIGNED_IN", null);
-      window.location.replace(redirectTarget);
-    } finally {
-      setSwitchingWorkspace(false);
+
+      const json = (await res.json().catch(() => null)) as {
+        status?: string;
+        userId?: string;
+        role?: string;
+        redirectTo?: string;
+        error?: string;
+        code?: string;
+        actualRole?: UserRole;
+        expectedRole?: UserRole;
+      } | null;
+
+      if (authAttemptRef.current !== attemptId) return;
+
+      if (!res.ok || !json) {
+        const errMsg = json?.error ?? "Unable to verify workspace membership. Please try again.";
+        if (json?.code === "ROLE_MISMATCH" && json.actualRole && json.expectedRole) {
+          setAuthState("role_mismatch");
+          setRoleMismatch({
+            expectedRole: json.expectedRole,
+            actualRole: json.actualRole,
+            message: errMsg,
+          });
+          signInForm.setValue("password", "");
+          return;
+        }
+        if (errMsg.toLowerCase().includes("email not confirmed")) {
+          setUnconfirmedEmail(values.email.trim());
+        }
+        setAuthState("error");
+        setServerError(friendlyAuthError({ message: errMsg, code: json?.code, status: res.status }));
+        return;
+      }
+
+      if (json.status === "pending_approval") {
+        setAuthState("pending_approval");
+        broadcastAuthChange("SIGNED_IN", json.userId ?? null);
+        window.location.replace(json.redirectTo || "/auth/pending-approval");
+        return;
+      }
+
+      if (json.status !== "authorized" || json.role !== selectedRole) {
+        setAuthState("error");
+        setServerError("Workspace authorization could not be verified. Please try again.");
+        return;
+      }
+
+      setAuthState("authorized");
+      toast.success("Signed in successfully");
+      broadcastAuthChange("SIGNED_IN", json.userId ?? null);
+      window.location.replace(
+        redirectTarget === "/dashboard" ? (json.redirectTo || "/dashboard") : redirectTarget
+      );
+    } catch {
+      if (authAttemptRef.current !== attemptId) return;
+      setAuthState("error");
+      setServerError("Network error while verifying authentication. Please check your connection and try again.");
     }
   };
 
-  const handleSignOutMismatch = async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-    }
-    await fetch("/api/auth/logout", { method: "POST" });
-    broadcastAuthChange("SIGNED_OUT", null);
+  const handleReturnToCorrectPortal = (actualRole: UserRole) => {
+    setAuthState("signed_out");
     setRoleMismatch(null);
-    setVerifiedEmail(null);
-    signInForm.reset({ email: "", password: "" });
+    resetAllFormStates("signin");
+    if (onRoleChange) onRoleChange(actualRole);
+    else setInternalRole(actualRole);
   };
 
   const handleResendConfirmation = async () => {
@@ -826,7 +808,7 @@ export function AuthPanel({
             {mode === "signin"
               ? activePortal.shortDesc
               : mode === "signup"
-                ? "Register for MSRIT (Prototype) or Northbridge Demo with email verification."
+                ? "Register for Ramaiah Institute of Technology (MSRIT) with email verification."
                 : mode === "request"
                   ? "Register and request access; approved by the campus administrator."
                   : "Receive a secure password recovery link via email."}
@@ -882,55 +864,27 @@ export function AuthPanel({
 
       {roleMismatch && (
         <div
-          role="status"
-          className="mb-4 space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-100"
+          role="alert"
+          className="mb-4 space-y-3 rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-100"
         >
           <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
             <div>
               <p className="font-semibold text-white">Workspace Role Mismatch</p>
-              <p className="mt-1 text-amber-100/90">
-                You selected <strong>{roleMismatch.expectedRole}</strong>, but your verified
-                account is currently authorized for:
-              </p>
+              <p className="mt-1 leading-relaxed text-red-100/90">{roleMismatch.message}</p>
             </div>
           </div>
-          <div className="space-y-1.5">
-            {roleMismatch.memberships.map((m) => (
-              <Button
-                key={m.id}
-                type="button"
-                size="sm"
-                disabled={switchingWorkspace}
-                onClick={() => void handleContinueAuthorized(m.campusId)}
-                className="w-full justify-between bg-emerald-600 text-white hover:bg-emerald-500"
-              >
-                <span>
-                  Continue as {m.role} · {m.campusName}
-                </span>
-                <span>→</span>
-              </Button>
-            ))}
-          </div>
-          {activePortal.allowRequestAccess && (
-            <button
-              type="button"
-              onClick={() => {
-                setRoleMismatch(null);
-                switchMode("request");
-              }}
-              className="block text-[11px] font-medium text-emerald-300 hover:underline cursor-pointer"
-            >
-              Request {activePortal.title} access with this account →
-            </button>
-          )}
-          <button
+          <Button
             type="button"
-            onClick={() => void handleSignOutMismatch()}
-            className="text-[11px] text-slate-300 hover:text-white hover:underline cursor-pointer"
+            size="sm"
+            onClick={() => handleReturnToCorrectPortal(roleMismatch.actualRole)}
+            className="w-full bg-emerald-600 text-white hover:bg-emerald-500"
           >
-            Sign out and use another account
-          </button>
+            Select{" "}
+            {ROLE_PORTALS.find((r) => r.role === roleMismatch.actualRole)?.title ??
+              roleMismatch.actualRole}{" "}
+            Portal →
+          </Button>
         </div>
       )}
 
@@ -1069,21 +1023,8 @@ export function AuthPanel({
           className="space-y-3"
           noValidate
         >
-          <div className="space-y-1">
-            <Label htmlFor="signup-campus" className="text-xs text-slate-200">
-              Select Campus *
-            </Label>
-            <Select
-              id="signup-campus"
-              className="h-9 border-slate-700 bg-slate-950/70 text-xs text-white"
-              {...signUpForm.register("campusSlug")}
-            >
-              {CAMPUS_OPTIONS.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.label}
-                </option>
-              ))}
-            </Select>
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-300">
+            Campus: <strong className="text-white">{MSRIT_CAMPUS.label}</strong>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1243,26 +1184,8 @@ export function AuthPanel({
                 the Campus Administrator.
               </div>
 
-              <div className="space-y-1">
-                <Label htmlFor="reg-role-campus" className="text-xs text-slate-200">
-                  Target Campus *
-                </Label>
-                <Select
-                  id="reg-role-campus"
-                  value={reqCampusSlug}
-                  onChange={(e) =>
-                    setReqCampusSlug(
-                      e.target.value as "msrit-bengaluru" | "northbridge-polytechnic"
-                    )
-                  }
-                  className="h-9 border-slate-700 bg-slate-950/70 text-xs text-white"
-                >
-                  {CAMPUS_OPTIONS.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.label}
-                    </option>
-                  ))}
-                </Select>
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-300">
+                Campus: <strong className="text-white">{MSRIT_CAMPUS.label}</strong>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1432,26 +1355,8 @@ export function AuthPanel({
                 approved.
               </div>
 
-              <div className="space-y-1">
-                <Label htmlFor="req-campus" className="text-xs text-slate-200">
-                  Target Campus *
-                </Label>
-                <Select
-                  id="req-campus"
-                  value={reqCampusSlug}
-                  onChange={(e) =>
-                    setReqCampusSlug(
-                      e.target.value as "msrit-bengaluru" | "northbridge-polytechnic"
-                    )
-                  }
-                  className="h-9 border-slate-700 bg-slate-950/70 text-xs text-white"
-                >
-                  {CAMPUS_OPTIONS.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.label}
-                    </option>
-                  ))}
-                </Select>
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-300">
+                Campus: <strong className="text-white">{MSRIT_CAMPUS.label}</strong>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

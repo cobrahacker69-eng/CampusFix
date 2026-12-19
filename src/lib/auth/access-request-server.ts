@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient, type User } from "@supabase/supabase-js";
 
 const pendingMetadataSchema = z.object({
-  campusSlug: z.enum(["msrit-bengaluru", "northbridge-polytechnic"]),
+  campusSlug: z.literal("msrit-bengaluru").default("msrit-bengaluru"),
   requestedRole: z.enum(["TECHNICIAN", "FACULTY"]),
   identifier: z.string().trim().min(2).max(60),
   department: z.string().trim().max(100).optional().nullable(),

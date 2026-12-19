@@ -17,7 +17,7 @@ const REGISTRATION_GUIDE = [
     icon: GraduationCap,
     accent: "text-emerald-400",
     steps:
-      "Select Student → Create Account, choose MSRIT (default) or Northbridge Demo, verify your email link, and open your Student Workspace directly.",
+      "Select Student → Create Account for Ramaiah Institute of Technology (MSRIT), verify your email link, and open your Student Workspace directly.",
   },
   {
     role: "Administrator",
@@ -87,7 +87,7 @@ async function LoginContent({ searchParams }: LoginPageProps) {
       </div>
 
       <div className="lg:col-span-7">
-        {session && (
+        {session ? (
           <ActiveSessionCard
             fullName={session.profile.full_name}
             email={session.user.email}
@@ -95,12 +95,13 @@ async function LoginContent({ searchParams }: LoginPageProps) {
             role={session.role}
             nextPath={nextPath}
           />
+        ) : (
+          <AuthPanel
+            nextPath={nextPath}
+            initialMode={initialMode}
+            reasonMessage={reasonMessage}
+          />
         )}
-        <AuthPanel
-          nextPath={nextPath}
-          initialMode={initialMode}
-          reasonMessage={reasonMessage}
-        />
       </div>
     </div>
   );

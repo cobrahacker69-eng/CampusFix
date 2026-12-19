@@ -20,7 +20,7 @@ export const signUpSchema = z
       .max(120)
       .default("Ramaiah Institute of Technology (MSRIT Prototype)"),
     campusSlug: z
-      .enum(["msrit-bengaluru", "northbridge-polytechnic"])
+      .literal("msrit-bengaluru")
       .default("msrit-bengaluru"),
     enrollmentOrEmployeeId: z
       .string()

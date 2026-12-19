@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
 import {
   Activity,
   AlertTriangle,
@@ -186,12 +185,7 @@ export function WelcomeExperience() {
         {/* Hero Section: Above-the-fold Value Prop + Immediate Auth Panel */}
         <section className="mx-auto max-w-7xl px-4 pt-10 pb-16 sm:px-6 lg:px-8 lg:pt-14">
           <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-              className="space-y-6 lg:col-span-7 lg:pt-4"
-            >
+            <div className="space-y-6 lg:col-span-7 lg:pt-4">
               <Badge className="border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-300">
                 <Sparkles className="h-3.5 w-3.5" />
                 Smart Campus Management &amp; Maintenance Intelligence
@@ -220,10 +214,10 @@ export function WelcomeExperience() {
                 <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
                   <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
                     <CheckCircle2 className="h-4 w-4" />
-                    Verified Closure
+                    Administrator Verification
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Reporters inspect evidence and verify fixes or reopen unresolved issues.
+                    Administrators inspect repair evidence, approve fixes, or return work for additional repair.
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
@@ -258,17 +252,12 @@ export function WelcomeExperience() {
                   Review security &amp; privacy architecture
                 </a>
               </div>
-            </motion.div>
+            </div>
 
             {/* Immediate above-the-fold Auth Panel */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.05 }}
-              className="lg:col-span-5"
-            >
+            <div className="lg:col-span-5">
               <AuthPanel selectedRole={selectedRole} onRoleChange={setSelectedRole} />
-            </motion.div>
+            </div>
           </div>
         </section>
 

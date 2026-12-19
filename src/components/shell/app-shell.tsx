@@ -388,25 +388,6 @@ export function AppShell({
     window.location.replace("/");
   };
 
-  const [switchingCampus, setSwitchingCampus] = React.useState(false);
-
-  const handleSwitchCampus = async (campusId: string) => {
-    setSwitchingCampus(true);
-    try {
-      const res = await fetch("/api/campus/switch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ campusId }),
-      });
-      if (res.ok) {
-        broadcastAuthChange("CAMPUS_SWITCHED", session.user.id);
-        window.location.reload();
-      }
-    } finally {
-      setSwitchingCampus(false);
-    }
-  };
-
   const initials = session.profile.full_name
     .split(" ")
     .map((p) => p[0])
@@ -515,32 +496,8 @@ export function AppShell({
 
         <div className="border-t border-border p-3">
           {!collapsed && (
-            <div className="mb-2 space-y-2 rounded-lg bg-secondary/70 p-2.5 text-xs">
-              {session.memberships && session.memberships.length > 1 ? (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="campus-switcher"
-                    className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
-                  >
-                    Active Campus
-                  </label>
-                  <select
-                    id="campus-switcher"
-                    value={session.campus.id}
-                    disabled={switchingCampus}
-                    onChange={(e) => void handleSwitchCampus(e.target.value)}
-                    className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground"
-                  >
-                    {session.memberships.map((m) => (
-                      <option key={m.campus_id} value={m.campus_id}>
-                        {m.campus.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <p className="truncate font-semibold text-foreground">{session.campus.name}</p>
-              )}
+            <div className="mb-2 space-y-1.5 rounded-lg bg-secondary/70 p-2.5 text-xs">
+              <p className="truncate font-semibold text-foreground">{session.campus.name}</p>
               <p className="text-[11px] text-muted-foreground">
                 Role: <span className="font-medium text-emerald-500">{session.role}</span>
               </p>
@@ -579,29 +536,12 @@ export function AppShell({
             </div>
             {renderNavLinks(true)}
             <div className="border-t border-border p-3 space-y-2">
-              {session.memberships && session.memberships.length > 1 && (
-                <div className="rounded-lg bg-secondary/70 p-2 text-xs">
-                  <label
-                    htmlFor="mobile-campus-switcher"
-                    className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
-                  >
-                    Active Campus
-                  </label>
-                  <select
-                    id="mobile-campus-switcher"
-                    value={session.campus.id}
-                    disabled={switchingCampus}
-                    onChange={(e) => void handleSwitchCampus(e.target.value)}
-                    className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground"
-                  >
-                    {session.memberships.map((m) => (
-                      <option key={m.campus_id} value={m.campus_id}>
-                        {m.campus.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div className="rounded-lg bg-secondary/70 p-2 text-xs">
+                <p className="truncate font-semibold text-foreground">{session.campus.name}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Role: <span className="font-medium text-emerald-500">{session.role}</span>
+                </p>
+              </div>
               <Button
                 variant="ghost"
                 size="sm"

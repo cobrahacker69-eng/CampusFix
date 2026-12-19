@@ -7,7 +7,7 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { ensurePendingAccessRequestFromMetadata } from "@/lib/auth/access-request-server";
 
 const createAccessRequestSchema = z.object({
-  campusSlug: z.enum(["msrit-bengaluru", "northbridge-polytechnic"]),
+  campusSlug: z.literal("msrit-bengaluru").default("msrit-bengaluru"),
   requestedRole: z.enum(["TECHNICIAN", "FACULTY"]),
   identifier: z.string().trim().min(2, "Employee or institutional ID is required.").max(60),
   department: z.string().trim().max(100).optional().nullable(),

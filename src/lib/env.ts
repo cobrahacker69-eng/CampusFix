@@ -6,7 +6,7 @@ export function getPublicEnv() {
     "";
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const defaultCampusSlug =
-    process.env.NEXT_PUBLIC_DEFAULT_CAMPUS_SLUG ?? "northbridge-polytechnic";
+    process.env.NEXT_PUBLIC_DEFAULT_CAMPUS_SLUG ?? "msrit-bengaluru";
   const enableGoogleOAuth = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === "true";
 
   const isSupabaseConfigured =

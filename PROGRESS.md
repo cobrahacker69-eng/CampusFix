@@ -64,3 +64,9 @@
   - Hardened `src/lib/auth/origin.ts` to explicit trusted hosts (removing wildcard `*.vercel.app`) and removed outdated `2 emails/hour` / fabricated retry countdown text from `AuthPanel`.
   - Documented `PHASE_20_ROOT_CAUSE_REPORT.md`, `PHASE_20_FEATURE_MATRIX.md`, `PHASE_20_SECURITY_REPORT.md`, `PHASE_20_PERFORMANCE_REPORT.md`, and `PHASE_20_FINAL_ACCEPTANCE_REPORT.md`.
   - Verified post-edit with `lint` (0 errors), `typecheck` (0 errors), `test:run` (12 files, 46 tests passed), `build` (47 route entries), `test:e2e` (8/8), and `PHASE20_E2E_PASS`.
+
+- **Phase 23 (v1.0.1) — Fail-Closed Authentication Hotfix, MSRIT-Exclusive Conversion & Performance Optimization (Complete Locally):**
+  - Applied migration `0014_msrit_single_campus.sql` removing Northbridge demo-campus data while preserving all 4 real accounts, MSRIT infrastructure, and all 159 historical audit entries (`historical_campus_slug` metadata).
+  - Replaced client-side login/membership fallthrough with fail-closed `POST /api/auth/portal-login` + `AuthFlowState` state machine, server-side `signOut({ scope: "local" })` on `ROLE_MISMATCH`, `/login` `<ActiveSessionCard>`-only isolation, and MSRIT-first `/api/auth/memberships`.
+  - Removed `motion/react` hero animation delay (`LCP` improved to `260ms` locally, `CLS: 0`) and removed all Northbridge campus selectors/switchers.
+  - Verified with `lint` (0 errors), `typecheck` (0 errors), `test:run` (13 files, 49 tests), `build` (48 routes), `test:e2e` (8/8), and `PHASE23_MATRIX_PASS` (sequential mobile Chrome role matrix).
