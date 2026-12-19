@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { ISSUE_STATUS_META, PRIORITY_META } from "@/lib/issues/constants";
-import type { Building, IssueCategory, IssuePriority, IssueStatus } from "@/types/domain";
+import type { Building, IssueCategory, IssuePriority, IssueStatus, UserRole } from "@/types/domain";
 
 interface DirectoryIssueRow {
   id: string;
@@ -39,6 +39,8 @@ export function IssueDirectory({
   initialPriority = "",
   initialBuildingId = "",
   initialScope = "all",
+  initialArchived = false,
+  userRole = "STUDENT",
   buildings,
   categories,
 }: {
@@ -47,6 +49,8 @@ export function IssueDirectory({
   initialPriority?: string;
   initialBuildingId?: string;
   initialScope?: "all" | "mine";
+  initialArchived?: boolean;
+  userRole?: UserRole;
   buildings: Building[];
   categories: IssueCategory[];
 }) {
@@ -58,6 +62,7 @@ export function IssueDirectory({
 
   const [q, setQ] = React.useState(initialQuery);
   const [scope, setScope] = React.useState<"all" | "mine">(initialScope);
+  const [archived, setArchived] = React.useState(initialArchived && userRole === "ADMINISTRATOR");
   const [status, setStatus] = React.useState(initialStatus);
   const [priority, setPriority] = React.useState(initialPriority);
   const [buildingId, setBuildingId] = React.useState(initialBuildingId);
@@ -73,8 +78,9 @@ export function IssueDirectory({
     if (buildingId) params.set("buildingId", buildingId);
     if (categoryId) params.set("categoryId", categoryId);
     if (days) params.set("days", days);
+    if (archived && userRole === "ADMINISTRATOR") params.set("archived", "true");
     return params.toString();
-  }, [page, scope, q, status, priority, buildingId, categoryId, days, sort]);
+  }, [page, scope, q, status, priority, buildingId, categoryId, days, sort, archived, userRole]);
 
   React.useEffect(() => {
     let active = true;
@@ -100,18 +106,39 @@ export function IssueDirectory({
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Campus Maintenance Issues</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {archived ? "Archived Complaints" : "Campus Maintenance Issues"}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            Track personal reports and confirm shared campus infrastructure issues.
+            {archived
+              ? "Closed and archived maintenance records retained for audit and reference."
+              : "Track personal reports and confirm shared campus infrastructure issues."}
           </p>
         </div>
-        <Link
-          href="/issues/new"
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-500"
-        >
-          <FilePlus2 className="h-4 w-4" />
-          Report Issue
-        </Link>
+        <div className="flex items-center gap-2">
+          {userRole === "ADMINISTRATOR" && (
+            <Button
+              type="button"
+              variant={archived ? "default" : "outline"}
+              size="sm"
+              onClick={() => {
+                setArchived((v) => !v);
+                setPage(1);
+              }}
+            >
+              {archived ? "Viewing Archived" : "Show Archived"}
+            </Button>
+          )}
+          {userRole !== "TECHNICIAN" && (
+            <Link
+              href="/issues/new"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-500"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              Report Issue
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Filters */}

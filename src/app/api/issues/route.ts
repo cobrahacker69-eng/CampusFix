@@ -25,6 +25,7 @@ export async function GET(request: Request) {
   const categoryId = searchParams.get("categoryId")?.trim() ?? "";
   const buildingId = searchParams.get("buildingId")?.trim() ?? "";
   const scope = searchParams.get("scope") ?? "all";
+  const archived = searchParams.get("archived") === "true" && ctx.role === "ADMINISTRATOR";
   const days = Number(searchParams.get("days") ?? 0);
   const sort = searchParams.get("sort") ?? "newest";
   const page = Math.max(1, Number(searchParams.get("page") ?? 1));
@@ -35,10 +36,11 @@ export async function GET(request: Request) {
   let query = supabase
     .from("issues")
     .select(
-      "id, reference_code, title, status, priority, confirmation_count, safety_flagged, is_privacy_restricted, floor_label, sla_due_at, created_at, reporter_id, building_id, category_id, location_id, asset_id, buildings(name, code), issue_categories(name, subcategory), locations(room_code, name, is_private_residential)",
+      "id, reference_code, title, status, priority, confirmation_count, safety_flagged, is_privacy_restricted, is_archived, floor_label, sla_due_at, created_at, reporter_id, building_id, category_id, location_id, asset_id, buildings(name, code), issue_categories(name, subcategory), locations(room_code, name, is_private_residential)",
       { count: "exact" }
     )
-    .eq("campus_id", ctx.campus.id);
+    .eq("campus_id", ctx.campus.id)
+    .eq("is_archived", archived);
 
   if (sort === "oldest") {
     query = query.order("created_at", { ascending: true });

@@ -12,6 +12,7 @@ interface IssuesPageProps {
     priority?: string;
     buildingId?: string;
     scope?: string;
+    archived?: string;
   }>;
 }
 
@@ -46,6 +47,8 @@ async function IssuesPageContent({ searchParams }: IssuesPageProps) {
       initialPriority={params.priority ?? ""}
       initialBuildingId={params.buildingId ?? ""}
       initialScope={params.scope === "mine" ? "mine" : "all"}
+      initialArchived={params.archived === "true"}
+      userRole={session.role}
       buildings={(buildings ?? []) as Building[]}
       categories={(categories ?? []) as IssueCategory[]}
     />

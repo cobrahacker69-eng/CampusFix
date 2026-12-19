@@ -4,9 +4,14 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { WorkOrdersClient, type WorkOrderRow } from "@/components/work-orders/work-orders-client";
 import { Skeleton } from "@/components/ui/primitives";
 
-async function WorkOrdersContent() {
+async function WorkOrdersContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   const session = await requireSessionContext(["TECHNICIAN", "ADMINISTRATOR"]);
   const supabase = await createSupabaseServerClient();
+  const params = await searchParams;
 
   if (!supabase) {
     return <p className="text-sm text-muted-foreground">Supabase is not configured.</p>;
@@ -28,16 +33,20 @@ async function WorkOrdersContent() {
 
   return (
     <WorkOrdersClient
+      key={params.status ?? "all"}
       initialOrders={(data ?? []) as unknown as WorkOrderRow[]}
       role={session.role}
+      initialStatus={params.status ?? ""}
     />
   );
 }
 
-export default function WorkOrdersPage() {
+export default function WorkOrdersPage(props: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   return (
     <Suspense fallback={<Skeleton className="h-[460px] w-full" />}>
-      <WorkOrdersContent />
+      <WorkOrdersContent searchParams={props.searchParams} />
     </Suspense>
   );
 }

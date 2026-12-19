@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { broadcastAuthChange } from "@/lib/auth/session-sync";
 
 export function ActiveSessionCard({
   fullName,
@@ -20,7 +20,6 @@ export function ActiveSessionCard({
   role: string;
   nextPath: string;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = React.useState<"switch" | "signout" | null>(null);
   const [dismissed, setDismissed] = React.useState(false);
 
@@ -31,11 +30,12 @@ export function ActiveSessionCard({
     try {
       const supabase = getSupabaseBrowserClient();
       if (supabase) {
-        await supabase.auth.signOut().catch(() => {});
+        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
       }
       await fetch("/api/auth/logout", { method: "POST" });
+      broadcastAuthChange("SIGNED_OUT", null);
       setDismissed(true);
-      router.refresh();
+      window.location.replace("/login");
     } finally {
       setBusy(null);
     }
@@ -67,7 +67,7 @@ export function ActiveSessionCard({
         <Button
           type="button"
           size="sm"
-          onClick={() => router.push(nextPath)}
+          onClick={() => window.location.assign(nextPath)}
           className="bg-emerald-600 text-white hover:bg-emerald-500"
         >
           Continue to Dashboard

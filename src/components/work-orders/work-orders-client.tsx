@@ -45,9 +45,11 @@ export interface WorkOrderRow {
 export function WorkOrdersClient({
   initialOrders,
   role = "TECHNICIAN",
+  initialStatus = "",
 }: {
   initialOrders: WorkOrderRow[];
   role?: UserRole;
+  initialStatus?: string;
 }) {
   const router = useRouter();
   const [orders, setOrders] = React.useState(initialOrders);
@@ -56,7 +58,7 @@ export function WorkOrdersClient({
   const [evidenceFile, setEvidenceFile] = React.useState<File | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [search, setSearch] = React.useState("");
-  const [statusFilter, setStatusFilter] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState(initialStatus);
 
   const runAction = async (
     orderId: string,
@@ -354,7 +356,7 @@ export function WorkOrdersClient({
               disabled={submitting || notes.trim().length < 5}
               onClick={() => completeModal && void runAction(completeModal.id, "COMPLETE", notes)}
             >
-              {submitting ? "Submitting…" : "Submit for Reporter Verification"}
+              {submitting ? "Submitting…" : "Submit for Admin Verification"}
             </Button>
           </div>
         </div>

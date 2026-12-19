@@ -17,7 +17,7 @@ describe("Phase 11 product polish, map, search & scheduler invariants", () => {
       path.join(process.cwd(), "src/components/shell/app-shell.tsx"),
       "utf8"
     );
-    expect(shell).toContain("key={session.campus.id}");
+    expect(shell).toContain("key={`${session.user.id}:${session.campus.id}`}");
     expect(shell).toContain("workOrders");
 
     const searchApi = fs.readFileSync(

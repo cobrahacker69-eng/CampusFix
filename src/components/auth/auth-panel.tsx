@@ -24,6 +24,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { TabsList } from "@/components/ui/tabs";
 import { getPublicEnv } from "@/lib/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { broadcastAuthChange } from "@/lib/auth/session-sync";
 import { sanitizeNextPath } from "@/lib/security/sanitize";
 import {
   forgotPasswordSchema,
@@ -416,8 +417,8 @@ export function AuthPanel({
 
     if (authAttemptRef.current !== attemptId) return;
     toast.success("Signed in successfully");
-    router.push(redirectTarget);
-    router.refresh();
+    broadcastAuthChange("SIGNED_IN", null);
+    window.location.replace(redirectTarget);
   };
 
   const handleContinueAuthorized = async (campusId: string) => {
@@ -428,15 +429,20 @@ export function AuthPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ campusId }),
       });
-      router.push(redirectTarget);
-      router.refresh();
+      broadcastAuthChange("SIGNED_IN", null);
+      window.location.replace(redirectTarget);
     } finally {
       setSwitchingWorkspace(false);
     }
   };
 
   const handleSignOutMismatch = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    }
     await fetch("/api/auth/logout", { method: "POST" });
+    broadcastAuthChange("SIGNED_OUT", null);
     setRoleMismatch(null);
     setVerifiedEmail(null);
     signInForm.reset({ email: "", password: "" });

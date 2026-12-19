@@ -442,16 +442,116 @@ export function IssueDetailClient({
 
           {permissions.isAdmin && (
             <>
+              {issue.status === "SUBMITTED" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={submittingAction}
+                  onClick={async () => {
+                    setSubmittingAction(true);
+                    try {
+                      const r = await fetch(`/api/issues/${issueId}/transition`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          newStatus: "UNDER_REVIEW",
+                          reason: "Complaint reviewed by administrator.",
+                        }),
+                      });
+                      if (r.ok) {
+                        toast.success("Marked Under Review.");
+                        await loadDetail();
+                        router.refresh();
+                      } else {
+                        const j = await r.json().catch(() => ({}));
+                        toast.error(j.error ?? "Status update failed.");
+                      }
+                    } finally {
+                      setSubmittingAction(false);
+                    }
+                  }}
+                >
+                  Mark Under Review
+                </Button>
+              )}
               {!["CLOSED", "REJECTED", "DUPLICATE"].includes(issue.status) && (
                 <Button size="sm" onClick={() => setAssignModal(true)}>
                   <UserCheck className="h-3.5 w-3.5" />
-                  Assign Technician
+                  {workOrders.length > 0 ? "Reassign Technician" : "Assign Technician"}
                 </Button>
               )}
               <Button size="sm" variant="outline" onClick={() => setOverrideModal(true)}>
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 Override Priority
               </Button>
+              {["SUBMITTED", "UNDER_REVIEW", "REOPENED"].includes(issue.status) && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={submittingAction}
+                    onClick={async () => {
+                      const reason = window.prompt(
+                        "Reason for rejecting complaint (at least 5 characters):",
+                        "Insufficient or invalid maintenance request"
+                      );
+                      if (!reason || reason.trim().length < 5) return;
+                      setSubmittingAction(true);
+                      try {
+                        const r = await fetch(`/api/issues/${issueId}/transition`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ newStatus: "REJECTED", reason }),
+                        });
+                        if (r.ok) {
+                          toast.success("Complaint rejected.");
+                          await loadDetail();
+                          router.refresh();
+                        } else {
+                          const j = await r.json().catch(() => ({}));
+                          toast.error(j.error ?? "Reject failed.");
+                        }
+                      } finally {
+                        setSubmittingAction(false);
+                      }
+                    }}
+                  >
+                    Reject Complaint
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={submittingAction}
+                    onClick={async () => {
+                      const reason = window.prompt(
+                        "Reference existing duplicate complaint (at least 5 characters):",
+                        "Duplicate of existing active campus report"
+                      );
+                      if (!reason || reason.trim().length < 5) return;
+                      setSubmittingAction(true);
+                      try {
+                        const r = await fetch(`/api/issues/${issueId}/transition`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ newStatus: "DUPLICATE", reason }),
+                        });
+                        if (r.ok) {
+                          toast.success("Marked as duplicate.");
+                          await loadDetail();
+                          router.refresh();
+                        } else {
+                          const j = await r.json().catch(() => ({}));
+                          toast.error(j.error ?? "Update failed.");
+                        }
+                      } finally {
+                        setSubmittingAction(false);
+                      }
+                    }}
+                  >
+                    Mark Duplicate
+                  </Button>
+                </>
+              )}
               {issue.status !== "CLOSED" && issue.status !== "RESOLVED_AWAITING_VERIFICATION" && (
                 <Button
                   size="sm"
@@ -508,6 +608,14 @@ export function IssueDetailClient({
               Manage in Work Orders
             </Link>
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            className="no-print"
+            onClick={() => window.print()}
+          >
+            Print Summary
+          </Button>
         </div>
       </div>
 

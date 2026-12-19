@@ -28,6 +28,8 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { broadcastAuthChange, subscribeAuthSync } from "@/lib/auth/session-sync";
 import { CampusFixLogo } from "@/components/brand/campusfix-logo";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +68,13 @@ const NAV_ITEMS: NavItem[] = [
     section: "overview",
   },
   {
+    label: "Classroom & Lab Facilities",
+    href: "/map?layer=facilities",
+    icon: Building2,
+    roles: ["FACULTY"],
+    section: "overview",
+  },
+  {
     label: "Notifications",
     href: "/notifications",
     icon: Bell,
@@ -83,41 +92,83 @@ const NAV_ITEMS: NavItem[] = [
     label: "Report Issue",
     href: "/issues/new",
     icon: FilePlus2,
-    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    roles: ["STUDENT", "FACULTY", "ADMINISTRATOR"],
     section: "maintenance",
   },
   {
-    label: "Campus Issues",
+    label: "My Reports",
+    href: "/issues?scope=mine",
+    icon: ClipboardList,
+    roles: ["STUDENT", "FACULTY"],
+    section: "maintenance",
+  },
+  {
+    label: "All Complaints",
     href: "/issues",
     icon: ClipboardList,
-    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    roles: ["ADMINISTRATOR"],
+    section: "maintenance",
+  },
+  {
+    label: "My Work Orders",
+    href: "/work-orders",
+    icon: Wrench,
+    roles: ["TECHNICIAN"],
+    section: "maintenance",
+  },
+  {
+    label: "Active Repairs",
+    href: "/work-orders?status=IN_PROGRESS",
+    icon: Activity,
+    roles: ["TECHNICIAN"],
+    section: "maintenance",
+  },
+  {
+    label: "Completed Work",
+    href: "/work-orders?status=COMPLETED",
+    icon: ClipboardList,
+    roles: ["TECHNICIAN"],
     section: "maintenance",
   },
   {
     label: "Work Orders",
     href: "/work-orders",
     icon: Wrench,
-    roles: ["TECHNICIAN", "ADMINISTRATOR"],
+    roles: ["ADMINISTRATOR"],
     section: "maintenance",
   },
   {
     label: "Campus Intelligence",
     href: "/intelligence",
     icon: Activity,
-    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    roles: ["STUDENT", "FACULTY", "ADMINISTRATOR"],
     section: "maintenance",
   },
   {
     label: "Analytics & Reports",
     href: "/analytics",
     icon: BarChart3,
-    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    roles: ["ADMINISTRATOR"],
     section: "maintenance",
   },
   {
     label: "Triage & Dispatch",
     href: "/admin/issues",
     icon: ShieldAlert,
+    roles: ["ADMINISTRATOR"],
+    section: "admin",
+  },
+  {
+    label: "Repair Verification",
+    href: "/admin/issues?status=RESOLVED_AWAITING_VERIFICATION",
+    icon: ShieldAlert,
+    roles: ["ADMINISTRATOR"],
+    section: "admin",
+  },
+  {
+    label: "Archived Complaints",
+    href: "/issues?archived=true",
+    icon: ClipboardList,
     roles: ["ADMINISTRATOR"],
     section: "admin",
   },
@@ -129,7 +180,7 @@ const NAV_ITEMS: NavItem[] = [
     section: "admin",
   },
   {
-    label: "Staff & Roles",
+    label: "Staff & Access Requests",
     href: "/admin/staff",
     icon: Users,
     roles: ["ADMINISTRATOR"],
@@ -143,10 +194,17 @@ const NAV_ITEMS: NavItem[] = [
     section: "admin",
   },
   {
+    label: "Availability & Profile",
+    href: "/settings",
+    icon: Settings,
+    roles: ["TECHNICIAN"],
+    section: "account",
+  },
+  {
     label: "Settings & Profile",
     href: "/settings",
     icon: Settings,
-    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    roles: ["STUDENT", "FACULTY", "ADMINISTRATOR"],
     section: "account",
   },
 ];
@@ -174,12 +232,94 @@ export function AppShell({
     workOrders?: Array<{ id: string; reference_code: string; title: string; status: string }>;
   } | null>(null);
   const [activeSearchIdx, setActiveSearchIdx] = React.useState(-1);
+  const [syncingIdentity, setSyncingIdentity] = React.useState(false);
   const searchRef = React.useRef<HTMLDivElement>(null);
   const mounted = React.useSyncExternalStore(
     () => () => {},
     () => true,
     () => false
   );
+
+  React.useEffect(() => {
+    let activeController: AbortController | null = null;
+    let redirecting = false;
+
+    const verifyAuthoritativeSession = async () => {
+      if (redirecting) return;
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      try {
+        const res = await fetch("/api/auth/session-check", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          authenticated: boolean;
+          userId: string | null;
+          campusId: string | null;
+          role: string | null;
+        };
+        if (redirecting) return;
+        if (!data.authenticated) {
+          redirecting = true;
+          setSyncingIdentity(true);
+          setSearchResults(null);
+          window.location.replace("/login");
+          return;
+        }
+        if (
+          data.userId !== session.user.id ||
+          data.campusId !== session.campus.id ||
+          data.role !== session.role
+        ) {
+          redirecting = true;
+          setSyncingIdentity(true);
+          setSearchResults(null);
+          window.location.reload();
+        }
+      } catch {
+        // Ignore aborted checks
+      }
+    };
+
+    const unsubscribeSync = subscribeAuthSync(() => {
+      void verifyAuthoritativeSession();
+    });
+
+    const supabase = getSupabaseBrowserClient();
+    const authSub = supabase?.auth.onAuthStateChange(
+      (event: string, authSession: { user?: { id?: string } } | null) => {
+      if (
+        event === "SIGNED_OUT" ||
+        (event === "SIGNED_IN" && authSession?.user?.id && authSession.user.id !== session.user.id) ||
+        event === "USER_UPDATED"
+      ) {
+        void verifyAuthoritativeSession();
+      }
+    });
+
+    const onFocusOrShow = () => void verifyAuthoritativeSession();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void verifyAuthoritativeSession();
+      }
+    };
+
+    window.addEventListener("focus", onFocusOrShow);
+    window.addEventListener("pageshow", onFocusOrShow);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      activeController?.abort();
+      unsubscribeSync();
+      authSub?.data.subscription.unsubscribe();
+      window.removeEventListener("focus", onFocusOrShow);
+      window.removeEventListener("pageshow", onFocusOrShow);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [session.user.id, session.campus.id, session.role]);
 
   React.useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -237,9 +377,15 @@ export function AppShell({
   };
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/");
-    router.refresh();
+    setSyncingIdentity(true);
+    setSearchResults(null);
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    }
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    broadcastAuthChange("SIGNED_OUT", null);
+    window.location.replace("/");
   };
 
   const [switchingCampus, setSwitchingCampus] = React.useState(false);
@@ -253,7 +399,8 @@ export function AppShell({
         body: JSON.stringify({ campusId }),
       });
       if (res.ok) {
-        router.refresh();
+        broadcastAuthChange("CAMPUS_SWITCHED", session.user.id);
+        window.location.reload();
       }
     } finally {
       setSwitchingCampus(false);
@@ -306,12 +453,17 @@ export function AppShell({
             )}
             {items.map((item) => {
               const Icon = item.icon;
+              const baseHref = item.href.split("?")[0];
+              const hasQuery = item.href.includes("?");
               const active =
-                pathname === item.href ||
-                (item.href !== "/dashboard" &&
-                  item.href !== "/issues" &&
-                  pathname.startsWith(item.href)) ||
-                (item.href === "/issues" && pathname === "/issues");
+                !hasQuery &&
+                (pathname === baseHref ||
+                  (baseHref !== "/dashboard" &&
+                    baseHref !== "/issues" &&
+                    baseHref !== "/admin/issues" &&
+                    baseHref !== "/work-orders" &&
+                    baseHref !== "/map" &&
+                    pathname.startsWith(baseHref)));
               return (
                 <Link
                   key={item.href}
@@ -666,7 +818,7 @@ export function AppShell({
             </button>
 
             <NotificationBell
-              key={session.campus.id}
+              key={`${session.user.id}:${session.campus.id}`}
               userId={session.user.id}
               initialItems={session.initialNotifications}
               initialUnreadCount={session.initialUnreadCount}
@@ -701,6 +853,16 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          {syncingIdentity && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/95 backdrop-blur-sm">
+              <div className="space-y-3 text-center">
+                <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+                <p className="text-sm font-medium text-foreground">
+                  Synchronizing workspace identity…
+                </p>
+              </div>
+            </div>
+          )}
           {session.campus.is_prototype && (
             <div className="no-print mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 text-xs text-foreground">
               <span className="font-semibold text-emerald-600 dark:text-emerald-400">

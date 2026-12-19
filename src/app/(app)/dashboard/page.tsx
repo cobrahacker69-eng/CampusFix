@@ -208,9 +208,7 @@ async function DashboardContent() {
   const overdueCampus = openCampus.filter(
     (i) => i.sla_due_at && new Date(i.sla_due_at) < now
   );
-  const verifiedClosures = issues.filter(
-    (i) => i.status === "CLOSED" && i.closure_type === "VERIFIED_BY_REPORTER"
-  );
+  const verifiedClosures = issues.filter((i) => i.status === "CLOSED");
 
   // Building health summary for Admin
   const buildingHealth = ((buildingsRes.data ?? []) as Array<{ id: string; code: string; name: string }>).map(
@@ -249,13 +247,15 @@ async function DashboardContent() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Link
-            href="/issues/new"
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-500 transition-colors"
-          >
-            <FilePlus2 className="h-4 w-4" />
-            Report an Issue
-          </Link>
+          {!isTech && (
+            <Link
+              href="/issues/new"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-500 transition-colors"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              Report an Issue
+            </Link>
+          )}
           <Link
             href="/map"
             className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-secondary"
@@ -305,9 +305,9 @@ async function DashboardContent() {
             accentClass="text-amber-500"
           />
           <StatCard
-            title="Awaiting My Verification"
+            title="Awaiting Admin Verification"
             value={myAwaitingVerification.length}
-            subtitle="Confirm fixed or reopen with reason"
+            subtitle="Repaired and awaiting administrator sign-off"
             href="/issues?scope=mine&status=RESOLVED_AWAITING_VERIFICATION"
             icon={AlertTriangle}
             accentClass="text-sky-500"
@@ -365,7 +365,7 @@ async function DashboardContent() {
           <StatCard
             title="Completed Repairs"
             value={techCompleted}
-            subtitle="Submitted for reporter verification"
+            subtitle="Submitted for administrator verification"
             href="/work-orders"
             icon={CheckCircle2}
           />
@@ -400,8 +400,8 @@ async function DashboardContent() {
           <StatCard
             title="Verified Resolutions"
             value={verifiedClosures.length}
-            subtitle={`${awaitingVerifyCampus.length} awaiting reporter sign-off`}
-            href="/issues?status=CLOSED"
+            subtitle={`${awaitingVerifyCampus.length} awaiting admin verification`}
+            href="/admin/issues?status=RESOLVED_AWAITING_VERIFICATION"
             icon={CheckCircle2}
           />
         </div>
@@ -546,16 +546,42 @@ async function DashboardContent() {
               </div>
               <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
             </Link>
-            <Link
-              href="/issues/new"
-              className="flex items-center justify-between rounded-lg border border-border p-3 text-xs hover:border-emerald-500/40 hover:bg-secondary/40 transition-colors"
-            >
-              <div>
-                <p className="font-semibold text-foreground">Submit Maintenance Report</p>
-                <p className="text-muted-foreground">Guided 3-step location &amp; issue reporting</p>
-              </div>
-              <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
-            </Link>
+            {!isTech && (
+              <Link
+                href="/issues/new"
+                className="flex items-center justify-between rounded-lg border border-border p-3 text-xs hover:border-emerald-500/40 hover:bg-secondary/40 transition-colors"
+              >
+                <div>
+                  <p className="font-semibold text-foreground">Submit Maintenance Report</p>
+                  <p className="text-muted-foreground">Guided 3-step location &amp; issue reporting</p>
+                </div>
+                <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
+              </Link>
+            )}
+            {isTech && (
+              <>
+                <Link
+                  href="/work-orders"
+                  className="flex items-center justify-between rounded-lg border border-border p-3 text-xs hover:border-emerald-500/40 hover:bg-secondary/40 transition-colors"
+                >
+                  <div>
+                    <p className="font-semibold text-foreground">My Work Orders</p>
+                    <p className="text-muted-foreground">Accept, start, and upload repair evidence</p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
+                </Link>
+                <Link
+                  href="/settings"
+                  className="flex items-center justify-between rounded-lg border border-border p-3 text-xs hover:border-emerald-500/40 hover:bg-secondary/40 transition-colors"
+                >
+                  <div>
+                    <p className="font-semibold text-foreground">Availability &amp; Profile</p>
+                    <p className="text-muted-foreground">Update maintenance availability and specialization</p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-emerald-500 shrink-0" />
+                </Link>
+              </>
+            )}
             {isAdmin && (
               <>
                 <Link

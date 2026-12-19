@@ -4,7 +4,14 @@ import { AppShell } from "@/components/shell/app-shell";
 
 async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
   const session = await requireSessionContext();
-  return <AppShell session={session}>{children}</AppShell>;
+  return (
+    <AppShell
+      key={`${session.user.id}:${session.campus.id}:${session.role}`}
+      session={session}
+    >
+      {children}
+    </AppShell>
+  );
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {

@@ -9,10 +9,16 @@ import { ISSUE_STATUS_META, PRIORITY_META } from "@/lib/issues/constants";
 import { Skeleton } from "@/components/ui/primitives";
 import type { IssuePriority, IssueStatus } from "@/types/domain";
 
-async function AdminIssuesContent() {
+async function AdminIssuesContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   const session = await requireSessionContext(["ADMINISTRATOR"]);
   const supabase = await createSupabaseServerClient();
   if (!supabase) return <p className="text-sm text-muted-foreground">Supabase not configured.</p>;
+  const params = await searchParams;
+  const focusVerification = params.status === "RESOLVED_AWAITING_VERIFICATION";
 
   const now = new Date();
   const [{ data: issues }, { data: auditLogs }] = await Promise.all([
@@ -49,7 +55,11 @@ async function AdminIssuesContent() {
   const unassigned = rows.filter(
     (r) => r.status === "SUBMITTED" || r.status === "UNDER_REVIEW" || r.status === "REOPENED"
   );
+  const awaitingVerification = rows.filter(
+    (r) => r.status === "RESOLVED_AWAITING_VERIFICATION"
+  );
   const overdue = rows.filter((r) => r.sla_due_at && new Date(r.sla_due_at) < now);
+  const primaryQueue = focusVerification ? awaitingVerification : unassigned;
 
   return (
     <div className="space-y-6">
@@ -65,17 +75,25 @@ async function AdminIssuesContent() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <ShieldAlert className="h-4 w-4 text-emerald-500" />
-              Needs Assignment / Review ({unassigned.length})
+              {focusVerification
+                ? `Repair Verification Queue (${primaryQueue.length})`
+                : `Needs Assignment / Review (${primaryQueue.length})`}
             </CardTitle>
-            <CardDescription>Open an issue to assign a technician or override priority.</CardDescription>
+            <CardDescription>
+              {focusVerification
+                ? "Inspect technician repair evidence, approve & close, or return for additional work."
+                : `Open an issue to assign a technician or override priority (${awaitingVerification.length} awaiting verification).`}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {unassigned.length === 0 ? (
+            {primaryQueue.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                All active issues are assigned or in progress.
+                {focusVerification
+                  ? "No completed repairs are currently awaiting administrator verification."
+                  : "All active issues are assigned or in progress."}
               </p>
             ) : (
-              unassigned.map((issue) => (
+              primaryQueue.map((issue) => (
                 <Link
                   key={issue.id}
                   href={`/issues/${issue.id}`}
@@ -224,10 +242,12 @@ async function AdminIssuesContent() {
   );
 }
 
-export default function AdminIssuesPage() {
+export default function AdminIssuesPage(props: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   return (
     <Suspense fallback={<Skeleton className="h-[460px] w-full" />}>
-      <AdminIssuesContent />
+      <AdminIssuesContent searchParams={props.searchParams} />
     </Suspense>
   );
 }
