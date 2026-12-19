@@ -22,7 +22,7 @@ async function AnnouncementsAdminContent() {
       .order("name"),
     supabase
       .from("campus_memberships")
-      .select("role, department_id")
+      .select("role, department_id, profiles:user_id!inner(id)")
       .eq("campus_id", session.campus.id)
       .eq("is_active", true),
   ]);

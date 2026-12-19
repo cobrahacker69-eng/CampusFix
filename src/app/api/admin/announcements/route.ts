@@ -61,7 +61,7 @@ async function dispatchAnnouncementNotifications(
 
   let q = supabase
     .from("campus_memberships")
-    .select("user_id")
+    .select("user_id, profiles:user_id!inner(id)")
     .eq("campus_id", campusId)
     .eq("is_active", true)
     .in("role", ann.target_roles.length > 0 ? ann.target_roles : [...ROLES]);

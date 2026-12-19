@@ -13,7 +13,7 @@ async function StaffAdminContent() {
     supabase
       .from("campus_memberships")
       .select(
-        "id, user_id, role, is_active, department_id, specialization, availability_status, profiles:user_id(full_name, email, enrollment_or_employee_id, academic_department)"
+        "id, user_id, role, is_active, department_id, specialization, availability_status, profiles:user_id!inner(full_name, email, enrollment_or_employee_id, academic_department)"
       )
       .eq("campus_id", session.campus.id)
       .order("created_at", { ascending: true }),

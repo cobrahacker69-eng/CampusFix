@@ -1,0 +1,29 @@
+name: Scheduled Maintenance & Announcements
+
+on:
+  schedule:
+    # Free GitHub Actions fallback for higher-frequency execution alongside Vercel Hobby's daily cron (0 2 * * *)
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-scheduler:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call CampusFix scheduler endpoint
+        env:
+          APP_URL: ${{ vars.APP_URL || secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Skipping scheduled trigger: configure APP_URL (variable or secret) and CRON_SECRET (secret) in repository settings to enable."
+            exit 0
+          fi
+          TARGET_URL="${APP_URL%/}/api/cron/process-schedules"
+          STATUS=$(curl -sS -o /tmp/cron-resp.json -w "%{http_code}" -X POST "$TARGET_URL" -H "Authorization: Bearer $CRON_SECRET")
+          cat /tmp/cron-resp.json
+          echo ""
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+            echo "Scheduler failed with HTTP $STATUS"
+            exit 1
+          fi

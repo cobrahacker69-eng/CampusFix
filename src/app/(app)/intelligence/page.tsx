@@ -87,7 +87,7 @@ async function IntelligenceContent() {
       .order("room_code"),
     supabase
       .from("campus_memberships")
-      .select("profiles:user_id(id, full_name)")
+      .select("profiles:user_id!inner(id, full_name)")
       .eq("campus_id", session.campus.id)
       .eq("is_active", true)
       .eq("role", "TECHNICIAN"),

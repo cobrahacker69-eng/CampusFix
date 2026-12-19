@@ -68,7 +68,7 @@ async function runScheduler(request: Request) {
     if (!recipientId) {
       const { data: firstAdmin } = await admin
         .from("campus_memberships")
-        .select("user_id")
+        .select("user_id, profiles:user_id!inner(id)")
         .eq("campus_id", s.campus_id)
         .eq("role", "ADMINISTRATOR")
         .eq("is_active", true)
@@ -133,7 +133,7 @@ async function runScheduler(request: Request) {
 
     let memQ = admin
       .from("campus_memberships")
-      .select("user_id")
+      .select("user_id, profiles:user_id!inner(id)")
       .eq("campus_id", pub.campus_id)
       .eq("is_active", true);
     if (Array.isArray(pub.target_roles) && pub.target_roles.length > 0) {

@@ -32,7 +32,7 @@ async function IssueDetailContent({ params, searchParams }: IssueDetailPageProps
       supabase
         .from("campus_memberships")
         .select(
-          "user_id, role, specialization, availability_status, departments(name), profiles:user_id(id, full_name, email)"
+          "user_id, role, specialization, availability_status, departments(name), profiles:user_id!inner(id, full_name, email)"
         )
         .eq("campus_id", session.campus.id)
         .eq("is_active", true)

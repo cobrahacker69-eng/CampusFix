@@ -26,3 +26,10 @@
   - `node scripts/verify-phase9-live.mjs`: Passed (`6.3ms` in-page theme DOM switch, `0` errors)
   - `node scripts/verify-phase8-e2e.mjs`: Passed (Login -> Dashboard `1189ms`, Warm Nav Analytics `63ms`, `0` errors)
   - Phase 11 Live Acceptance (`verify-phase11-live.mjs`): Passed (`401` unauth cron, `403` student cron, `200` admin cron, Login -> Dashboard `1142ms`, 5 map layers + `AB807B` room search, `0` console/page errors; 6 production screenshots captured).
+
+- **Phase 12 — Release Preparation & Portfolio Readiness (2026-12-19)**:
+  - Git & secret audit: verified `.env.local` is untracked/ignored and zero secrets/PII exist in tracked files or commit history.
+  - Vercel Hobby compatibility: updated `vercel.json` cron to daily (`0 2 * * *`), added optional free 30-min GitHub Actions scheduler (`.github/workflows/schedule-cron.yml`), and documented `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`, and Supabase Auth redirect URLs in `.env.example`.
+  - Operational workspace guard: added `profiles:user_id!inner(...)` filtering across staff, announcement, intelligence, assignment, and scheduler queries so orphaned `campus_memberships` rows never surface in the UI or affect notifications.
+  - Portfolio documentation & screenshots: captured 10 clean production screenshots in `docs/screenshots/`, rewrote `README.md`, and created `PHASE_12_RELEASE_REPORT.md`.
+  - Final checks: `npm run lint` (0 errors), `npm run typecheck` (0 errors), `npm run test:run` (10 files, 35 tests passed), `npm run build` (42 routes compiled), `npm run test:e2e` (8/8 Playwright tests passed).

@@ -43,7 +43,7 @@ export async function POST(
       .maybeSingle(),
     supabase
       .from("campus_memberships")
-      .select("id, role, is_active")
+      .select("id, role, is_active, profiles:user_id!inner(id)")
       .eq("campus_id", ctx.campus.id)
       .eq("user_id", parsed.data.technicianId)
       .eq("role", "TECHNICIAN")
