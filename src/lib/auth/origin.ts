@@ -1,7 +1,12 @@
+const EXPLICIT_TRUSTED_HOSTS = new Set<string>([
+  "localhost",
+  "127.0.0.1",
+  "campus-fix-pied.vercel.app",
+]);
+
 function isTrustedHost(hostname: string, configuredUrl?: string): boolean {
   const host = hostname.toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1") return true;
-  if (host.endsWith(".vercel.app")) return true;
+  if (EXPLICIT_TRUSTED_HOSTS.has(host)) return true;
   if (configuredUrl) {
     try {
       const configuredHost = new URL(configuredUrl).hostname.toLowerCase();
@@ -36,9 +41,12 @@ export function getTrustedServerOrigin(request: Request): string {
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
 
-  if (forwardedHost) {
+  if (forwardedHost && !forwardedHost.includes("/") && !forwardedHost.includes("@")) {
     const hostname = forwardedHost.split(":")[0] ?? "";
-    const proto = forwardedProto === "http" || forwardedProto === "https" ? forwardedProto : reqUrl.protocol.replace(":", "");
+    const proto =
+      forwardedProto === "http" || forwardedProto === "https"
+        ? forwardedProto
+        : reqUrl.protocol.replace(":", "");
     if (isTrustedHost(hostname, configuredAppUrl)) {
       return `${proto}://${forwardedHost}`;
     }

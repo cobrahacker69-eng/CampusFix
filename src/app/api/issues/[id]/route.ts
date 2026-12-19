@@ -65,14 +65,17 @@ export async function GET(
       w.technician_id === ctx.user.id &&
       ["PENDING_ACCEPTANCE", "ACCEPTED", "IN_PROGRESS", "COMPLETED"].includes(w.status)
   );
+  const isStaff = isAdmin || isAssignedTech;
 
   // Privacy check for restricted hostel issues
-  if (issue.is_privacy_restricted && !isOwner && !isAdmin && !isAssignedTech) {
+  if (issue.is_privacy_restricted && !isOwner && !isStaff) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  // Generate signed URLs only for authorized viewers (owner, assigned tech, admin)
-  const canViewPrivateFiles = isOwner || isAdmin || isAssignedTech;
+  // Generate signed URLs only for authorized viewers.
+  // Reporters only see repair evidence after Administrator verification/closure (CLOSED).
+  const canViewPrivateFiles = isOwner || isStaff;
+  const canViewEvidence = isStaff || (isOwner && issue.status === "CLOSED");
   const signedAttachments = canViewPrivateFiles
     ? await Promise.all(
         (attachments ?? []).map(async (att) => {
@@ -84,7 +87,7 @@ export async function GET(
       )
     : [];
 
-  const signedEvidence = canViewPrivateFiles
+  const signedEvidence = canViewEvidence
     ? await Promise.all(
         (evidence ?? []).map(async (ev) => {
           const { data: signed } = await supabase.storage
@@ -95,19 +98,65 @@ export async function GET(
       )
     : [];
 
-  return NextResponse.json({
-    issue,
-    workOrders: workOrders ?? [],
-    history: history ?? [],
-    comments: comments ?? [],
-    attachments: signedAttachments,
-    evidence: signedEvidence,
-    hasConfirmed: Boolean(userConfirm),
-    permissions: {
-      isOwner,
-      isAdmin,
-      isAssignedTech,
-      canViewPrivateFiles,
+  const visibleComments = isStaff
+    ? (comments ?? [])
+    : (comments ?? []).filter((c) => !c.is_internal);
+
+  const REPORTER_STATUS_NOTES: Record<string, string> = {
+    SUBMITTED: "Report submitted to campus maintenance.",
+    UNDER_REVIEW: "Report is under administrator review.",
+    ASSIGNED: "Assigned to a campus maintenance technician.",
+    IN_PROGRESS: "Repair work is in progress.",
+    RESOLVED_AWAITING_VERIFICATION:
+      "Repair completed and submitted for administrator verification.",
+    REOPENED: "Returned for additional repair work following administrator review.",
+  };
+
+  const visibleHistory = isStaff
+    ? (history ?? [])
+    : (history ?? []).map((entry) => {
+        const rec = entry as Record<string, unknown>;
+        const status = String(rec.new_status ?? "");
+        return {
+          ...rec,
+          reason: REPORTER_STATUS_NOTES[status] ?? rec.reason ?? null,
+          profiles: null,
+        };
+      });
+
+  const reporterRepairSummary =
+    issue.status === "REOPENED"
+      ? "Additional repair work is currently underway following administrator review."
+      : issue.status === "RESOLVED_AWAITING_VERIFICATION"
+        ? "Repair work has been completed and is awaiting administrator verification."
+        : issue.status === "IN_PROGRESS" || issue.status === "ASSIGNED"
+          ? "A maintenance technician has been assigned and repair work is in progress."
+          : issue.status === "CLOSED"
+            ? issue.closure_explanation ?? "Verified and closed by the campus administrator."
+            : null;
+
+  return NextResponse.json(
+    {
+      issue,
+      // Never expose raw workOrders (dispatch instructions, repair_notes, tech PII) to reporters
+      workOrders: isStaff ? (workOrders ?? []) : [],
+      reporterRepairSummary,
+      history: visibleHistory,
+      comments: visibleComments,
+      attachments: signedAttachments,
+      evidence: signedEvidence,
+      hasConfirmed: Boolean(userConfirm),
+      permissions: {
+        isOwner,
+        isAdmin,
+        isAssignedTech,
+        canViewPrivateFiles,
+      },
     },
-  });
+    {
+      headers: {
+        "Cache-Control": "private, no-store, max-age=0, must-revalidate",
+      },
+    }
+  );
 }

@@ -61,6 +61,7 @@ interface IssueDetailPayload {
     created_at: string;
     profiles?: { id: string; full_name: string; email: string } | null;
   }>;
+  reporterRepairSummary?: string | null;
   history: Array<{
     id: string;
     previous_status: string | null;
@@ -146,6 +147,13 @@ export function IssueDetailClient({
   const [transitionReason, setTransitionReason] = React.useState("");
   const [rating, setRating] = React.useState<number>(5);
   const [submittingAction, setSubmittingAction] = React.useState(false);
+  const [showCreatedBanner, setShowCreatedBanner] = React.useState(justCreated);
+
+  React.useEffect(() => {
+    if (justCreated && typeof window !== "undefined" && window.location.search.includes("created=1")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [justCreated]);
 
   const loadDetail = React.useCallback(async () => {
     const res = await fetch(`/api/issues/${issueId}`, { cache: "no-store" });
@@ -321,8 +329,17 @@ export function IssueDetailClient({
     );
   }
 
-  const { issue, workOrders, history, comments, attachments, evidence, hasConfirmed, permissions } =
-    data;
+  const {
+    issue,
+    workOrders,
+    reporterRepairSummary,
+    history,
+    comments,
+    attachments,
+    evidence,
+    hasConfirmed,
+    permissions,
+  } = data;
   const isStaff = role === "ADMINISTRATOR" || role === "TECHNICIAN";
   const isOverdue =
     issue.sla_due_at &&
@@ -338,21 +355,31 @@ export function IssueDetailClient({
 
   return (
     <div className="space-y-6">
-      {justCreated && (
+      {showCreatedBanner && (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-200"
+          className="flex items-start justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-200"
         >
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
-          <div>
-            <p className="font-semibold">
-              Report {issue.reference_code} recorded successfully
-            </p>
-            <p className="mt-0.5 text-xs opacity-90">
-              Current status: {ISSUE_STATUS_META[issue.status].label}. Track updates, comments, and
-              verification requests on this page.
-            </p>
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
+            <div>
+              <p className="font-semibold">
+                Report {issue.reference_code} recorded successfully
+              </p>
+              <p className="mt-0.5 text-xs opacity-90">
+                Current status: {ISSUE_STATUS_META[issue.status].label}. Track status updates and
+                administrator review progress on this page.
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowCreatedBanner(false)}
+            className="text-xs font-medium opacity-75 hover:opacity-100 cursor-pointer"
+            aria-label="Dismiss confirmation"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -407,215 +434,224 @@ export function IssueDetailClient({
           </p>
         </div>
 
-        {/* Action Toolbar */}
-        <div className="flex flex-wrap items-center gap-2">
-          {!["CLOSED", "REJECTED", "DUPLICATE"].includes(issue.status) && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={hasConfirmed}
-              onClick={handleConfirm}
-            >
-              <ThumbsUp className="h-3.5 w-3.5" />
-              {hasConfirmed
-                ? `Confirmed (${issue.confirmation_count})`
-                : `Confirm Issue (${issue.confirmation_count})`}
-            </Button>
-          )}
-
-          {permissions.isAdmin && issue.status === "RESOLVED_AWAITING_VERIFICATION" && (
-            <>
-              <Button size="sm" onClick={() => setVerifyModal("admin_close")}>
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Approve Repair &amp; Close
+        {/* Action Toolbar (grouped primary vs administrative controls) */}
+        <div className="flex flex-col items-start gap-2 lg:items-end">
+          <div className="flex flex-wrap items-center gap-2">
+            {!["CLOSED", "REJECTED", "DUPLICATE"].includes(issue.status) && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={hasConfirmed}
+                onClick={handleConfirm}
+              >
+                <ThumbsUp className="h-3.5 w-3.5" />
+                {hasConfirmed
+                  ? `Confirmed (${issue.confirmation_count})`
+                  : `Confirm Issue (${issue.confirmation_count})`}
               </Button>
+            )}
+
+            {permissions.isAdmin && issue.status === "RESOLVED_AWAITING_VERIFICATION" && (
+              <>
+                <Button size="sm" onClick={() => setVerifyModal("admin_close")}>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Approve Repair &amp; Close
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => setVerifyModal("reopen")}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reject &amp; Return to Technician
+                </Button>
+              </>
+            )}
+
+            {permissions.isAdmin && issue.status === "SUBMITTED" && (
               <Button
                 size="sm"
-                variant="destructive"
-                onClick={() => setVerifyModal("reopen")}
+                variant="outline"
+                disabled={submittingAction}
+                onClick={async () => {
+                  setSubmittingAction(true);
+                  try {
+                    const r = await fetch(`/api/issues/${issueId}/transition`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        newStatus: "UNDER_REVIEW",
+                        reason: "Complaint reviewed by administrator.",
+                      }),
+                    });
+                    if (r.ok) {
+                      toast.success("Marked Under Review.");
+                      await loadDetail();
+                      router.refresh();
+                    } else {
+                      const j = await r.json().catch(() => ({}));
+                      toast.error(j.error ?? "Status update failed.");
+                    }
+                  } finally {
+                    setSubmittingAction(false);
+                  }
+                }}
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reject &amp; Return to Technician
+                Mark Under Review
               </Button>
-            </>
-          )}
+            )}
 
-          {permissions.isAdmin && (
-            <>
-              {issue.status === "SUBMITTED" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={submittingAction}
-                  onClick={async () => {
-                    setSubmittingAction(true);
-                    try {
-                      const r = await fetch(`/api/issues/${issueId}/transition`, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          newStatus: "UNDER_REVIEW",
-                          reason: "Complaint reviewed by administrator.",
-                        }),
-                      });
-                      if (r.ok) {
-                        toast.success("Marked Under Review.");
-                        await loadDetail();
-                        router.refresh();
-                      } else {
-                        const j = await r.json().catch(() => ({}));
-                        toast.error(j.error ?? "Status update failed.");
-                      }
-                    } finally {
-                      setSubmittingAction(false);
-                    }
-                  }}
-                >
-                  Mark Under Review
-                </Button>
-              )}
-              {!["CLOSED", "REJECTED", "DUPLICATE"].includes(issue.status) && (
-                <Button size="sm" onClick={() => setAssignModal(true)}>
-                  <UserCheck className="h-3.5 w-3.5" />
-                  {workOrders.length > 0 ? "Reassign Technician" : "Assign Technician"}
-                </Button>
-              )}
-              <Button size="sm" variant="outline" onClick={() => setOverrideModal(true)}>
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Override Priority
+            {permissions.isAdmin && !["CLOSED", "REJECTED", "DUPLICATE"].includes(issue.status) && (
+              <Button size="sm" onClick={() => setAssignModal(true)}>
+                <UserCheck className="h-3.5 w-3.5" />
+                {workOrders.length > 0 ? "Reassign Technician" : "Assign Technician"}
               </Button>
-              {["SUBMITTED", "UNDER_REVIEW", "REOPENED"].includes(issue.status) && (
-                <>
+            )}
+
+            {permissions.isAssignedTech && (
+              <Link
+                href="/work-orders"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-500"
+              >
+                Manage in Work Orders
+              </Link>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {permissions.isAdmin && (
+              <>
+                <Button size="sm" variant="outline" onClick={() => setOverrideModal(true)}>
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Override Priority
+                </Button>
+                {["SUBMITTED", "UNDER_REVIEW", "REOPENED"].includes(issue.status) && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={submittingAction}
+                      onClick={async () => {
+                        const reason = window.prompt(
+                          "Reason for rejecting complaint (at least 5 characters):",
+                          "Insufficient or invalid maintenance request"
+                        );
+                        if (!reason || reason.trim().length < 5) return;
+                        if (!window.confirm("Confirm rejecting this complaint?")) return;
+                        setSubmittingAction(true);
+                        try {
+                          const r = await fetch(`/api/issues/${issueId}/transition`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ newStatus: "REJECTED", reason }),
+                          });
+                          if (r.ok) {
+                            toast.success("Complaint rejected.");
+                            await loadDetail();
+                            router.refresh();
+                          } else {
+                            const j = await r.json().catch(() => ({}));
+                            toast.error(j.error ?? "Reject failed.");
+                          }
+                        } finally {
+                          setSubmittingAction(false);
+                        }
+                      }}
+                    >
+                      Reject Complaint
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={submittingAction}
+                      onClick={async () => {
+                        const reason = window.prompt(
+                          "Reference existing duplicate complaint (at least 5 characters):",
+                          "Duplicate of existing active campus report"
+                        );
+                        if (!reason || reason.trim().length < 5) return;
+                        if (!window.confirm("Mark this complaint as a duplicate?")) return;
+                        setSubmittingAction(true);
+                        try {
+                          const r = await fetch(`/api/issues/${issueId}/transition`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ newStatus: "DUPLICATE", reason }),
+                          });
+                          if (r.ok) {
+                            toast.success("Marked as duplicate.");
+                            await loadDetail();
+                            router.refresh();
+                          } else {
+                            const j = await r.json().catch(() => ({}));
+                            toast.error(j.error ?? "Update failed.");
+                          }
+                        } finally {
+                          setSubmittingAction(false);
+                        }
+                      }}
+                    >
+                      Mark Duplicate
+                    </Button>
+                  </>
+                )}
+                {issue.status !== "CLOSED" && issue.status !== "RESOLVED_AWAITING_VERIFICATION" && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setVerifyModal("admin_close")}
+                  >
+                    Admin Close
+                  </Button>
+                )}
+                {["CLOSED", "REJECTED", "DUPLICATE"].includes(issue.status) && (
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={submittingAction}
                     onClick={async () => {
-                      const reason = window.prompt(
-                        "Reason for rejecting complaint (at least 5 characters):",
-                        "Insufficient or invalid maintenance request"
-                      );
-                      if (!reason || reason.trim().length < 5) return;
+                      const archived = !(issue as unknown as { is_archived?: boolean }).is_archived;
+                      const reason = archived
+                        ? window.prompt("Archive reason (recorded in audit_logs):", "Completed and verified")
+                        : "Restored to active history";
+                      if (archived && (!reason || reason.trim().length < 5)) return;
+                      if (archived && !window.confirm("Archive this complaint from active directories?")) return;
                       setSubmittingAction(true);
                       try {
-                        const r = await fetch(`/api/issues/${issueId}/transition`, {
+                        const r = await fetch(`/api/issues/${issueId}/archive`, {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ newStatus: "REJECTED", reason }),
+                          body: JSON.stringify({ archived, reason }),
                         });
                         if (r.ok) {
-                          toast.success("Complaint rejected.");
+                          toast.success(archived ? "Complaint archived." : "Complaint restored.");
                           await loadDetail();
                           router.refresh();
                         } else {
                           const j = await r.json().catch(() => ({}));
-                          toast.error(j.error ?? "Reject failed.");
+                          toast.error(j.error ?? "Archive action failed.");
                         }
                       } finally {
                         setSubmittingAction(false);
                       }
                     }}
                   >
-                    Reject Complaint
+                    {(issue as unknown as { is_archived?: boolean }).is_archived
+                      ? "Restore from Archive"
+                      : "Archive Report"}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={submittingAction}
-                    onClick={async () => {
-                      const reason = window.prompt(
-                        "Reference existing duplicate complaint (at least 5 characters):",
-                        "Duplicate of existing active campus report"
-                      );
-                      if (!reason || reason.trim().length < 5) return;
-                      setSubmittingAction(true);
-                      try {
-                        const r = await fetch(`/api/issues/${issueId}/transition`, {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ newStatus: "DUPLICATE", reason }),
-                        });
-                        if (r.ok) {
-                          toast.success("Marked as duplicate.");
-                          await loadDetail();
-                          router.refresh();
-                        } else {
-                          const j = await r.json().catch(() => ({}));
-                          toast.error(j.error ?? "Update failed.");
-                        }
-                      } finally {
-                        setSubmittingAction(false);
-                      }
-                    }}
-                  >
-                    Mark Duplicate
-                  </Button>
-                </>
-              )}
-              {issue.status !== "CLOSED" && issue.status !== "RESOLVED_AWAITING_VERIFICATION" && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setVerifyModal("admin_close")}
-                >
-                  Admin Close
-                </Button>
-              )}
-              {["CLOSED", "REJECTED", "DUPLICATE"].includes(issue.status) && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={submittingAction}
-                  onClick={async () => {
-                    const archived = !(issue as unknown as { is_archived?: boolean }).is_archived;
-                    const reason = archived
-                      ? window.prompt("Archive reason (recorded in audit_logs):", "Completed and verified")
-                      : "Restored to active history";
-                    if (archived && (!reason || reason.trim().length < 5)) return;
-                    setSubmittingAction(true);
-                    try {
-                      const r = await fetch(`/api/issues/${issueId}/archive`, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ archived, reason }),
-                      });
-                      if (r.ok) {
-                        toast.success(archived ? "Complaint archived." : "Complaint restored.");
-                        await loadDetail();
-                        router.refresh();
-                      } else {
-                        const j = await r.json().catch(() => ({}));
-                        toast.error(j.error ?? "Archive action failed.");
-                      }
-                    } finally {
-                      setSubmittingAction(false);
-                    }
-                  }}
-                >
-                  {(issue as unknown as { is_archived?: boolean }).is_archived
-                    ? "Restore from Archive"
-                    : "Archive Report"}
-                </Button>
-              )}
-            </>
-          )}
-
-          {permissions.isAssignedTech && (
-            <Link
-              href="/work-orders"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-500"
+                )}
+              </>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="no-print"
+              onClick={() => window.print()}
             >
-              Manage in Work Orders
-            </Link>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            className="no-print"
-            onClick={() => window.print()}
-          >
-            Print Summary
-          </Button>
+              Print Summary
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -818,7 +854,18 @@ export function IssueDetailClient({
             </CardContent>
           </Card>
 
-          {workOrders.length > 0 && (
+          {!isStaff && reporterRepairSummary && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Maintenance Progress</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs leading-relaxed text-muted-foreground">
+                {reporterRepairSummary}
+              </CardContent>
+            </Card>
+          )}
+
+          {isStaff && workOrders.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">Work Orders</CardTitle>

@@ -323,7 +323,7 @@ export function WorkOrdersClient({
         open={completeModal !== null}
         onOpenChange={(o) => !o && setCompleteModal(null)}
         title="Submit Completed Repair for Verification"
-        description="Provide concise repair notes and optional photographic evidence before notifying the reporter."
+        description="Provide concise repair notes and optional photographic evidence to submit for Administrator verification."
       >
         <div className="space-y-4">
           <div className="space-y-1.5">

@@ -81,6 +81,7 @@ async function DashboardContent() {
     techWoRes,
     preventiveRes,
     deptRes,
+    pendingAccessRes,
   ] = await Promise.all([
     supabase
       .from("announcements")
@@ -136,7 +137,15 @@ async function DashboardContent() {
           .neq("kind", "ACADEMIC")
           .order("name")
       : Promise.resolve({ data: [] }),
+    isAdmin
+      ? supabase
+          .from("role_access_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("campus_id", session.campus.id)
+          .eq("status", "PENDING")
+      : Promise.resolve({ count: 0 }),
   ]);
+  const pendingAccessCount = (pendingAccessRes as { count?: number | null }).count ?? 0;
 
   const issues = (allIssues ?? []) as unknown as Array<{
     id: string;
@@ -373,7 +382,48 @@ async function DashboardContent() {
       )}
 
       {isAdmin && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <>
+          {(unassignedCampus.length > 0 ||
+            awaitingVerifyCampus.length > 0 ||
+            pendingAccessCount > 0 ||
+            overdueCampus.length > 0) && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-xs">
+              <span className="font-semibold text-foreground">Pending Admin Actions:</span>
+              {unassignedCampus.length > 0 && (
+                <Link
+                  href="/admin/issues"
+                  className="rounded-md bg-card px-2.5 py-1 font-medium border border-border hover:border-emerald-500/50"
+                >
+                  {unassignedCampus.length} awaiting triage/dispatch →
+                </Link>
+              )}
+              {awaitingVerifyCampus.length > 0 && (
+                <Link
+                  href="/admin/issues?status=RESOLVED_AWAITING_VERIFICATION"
+                  className="rounded-md bg-card px-2.5 py-1 font-medium border border-border hover:border-emerald-500/50"
+                >
+                  {awaitingVerifyCampus.length} repair(s) awaiting verification →
+                </Link>
+              )}
+              {pendingAccessCount > 0 && (
+                <Link
+                  href="/admin/staff"
+                  className="rounded-md bg-card px-2.5 py-1 font-medium border border-border hover:border-emerald-500/50"
+                >
+                  {pendingAccessCount} staff access request(s) →
+                </Link>
+              )}
+              {overdueCampus.length > 0 && (
+                <Link
+                  href="/admin/issues"
+                  className="rounded-md bg-red-500/10 px-2.5 py-1 font-medium text-red-500 border border-red-500/30 hover:bg-red-500/20"
+                >
+                  {overdueCampus.length} overdue SLA →
+                </Link>
+              )}
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             title="Open Campus Issues"
             value={openCampus.length}
@@ -405,6 +455,7 @@ async function DashboardContent() {
             icon={CheckCircle2}
           />
         </div>
+        </>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
