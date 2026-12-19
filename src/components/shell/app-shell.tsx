@@ -73,6 +73,13 @@ const NAV_ITEMS: NavItem[] = [
     section: "overview",
   },
   {
+    label: "Campus Notices",
+    href: "/announcements",
+    icon: Megaphone,
+    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    section: "overview",
+  },
+  {
     label: "Report Issue",
     href: "/issues/new",
     icon: FilePlus2,
@@ -97,14 +104,14 @@ const NAV_ITEMS: NavItem[] = [
     label: "Campus Intelligence",
     href: "/intelligence",
     icon: Activity,
-    roles: ["FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
     section: "maintenance",
   },
   {
     label: "Analytics & Reports",
     href: "/analytics",
     icon: BarChart3,
-    roles: ["ADMINISTRATOR", "FACULTY"],
+    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
     section: "maintenance",
   },
   {

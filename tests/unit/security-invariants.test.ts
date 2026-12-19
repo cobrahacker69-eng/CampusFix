@@ -124,4 +124,14 @@ describe("security & authorization invariants", () => {
     expect(sql).toContain("JOIN public.profiles p ON p.id = cm.user_id");
     expect(sql).toContain("Cannot remove or demote the last active campus administrator");
   });
+
+  it("verifies migration 0010 defaults public signup to MSRIT, validates campus selection, and enforces STUDENT role", () => {
+    const sql = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0010_fix_signup_campus_selection.sql"),
+      "utf8"
+    );
+    expect(sql).toContain("WHERE slug = 'msrit-bengaluru' AND is_active = TRUE");
+    expect(sql).toContain("INSERT INTO public.user_preferences (user_id, active_campus_id)");
+    expect(sql).toContain("'STUDENT'");
+  });
 });

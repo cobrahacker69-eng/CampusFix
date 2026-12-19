@@ -6,7 +6,12 @@ import { Skeleton } from "@/components/ui/primitives";
 import type { Building, IssueCategory, IssueStatus } from "@/types/domain";
 
 async function AnalyticsContent() {
-  const session = await requireSessionContext(["ADMINISTRATOR", "FACULTY"]);
+  const session = await requireSessionContext([
+    "STUDENT",
+    "FACULTY",
+    "TECHNICIAN",
+    "ADMINISTRATOR",
+  ]);
   const supabase = await createSupabaseServerClient();
   if (!supabase) return <p className="text-sm text-muted-foreground">Supabase not configured.</p>;
 
@@ -26,7 +31,7 @@ async function AnalyticsContent() {
     supabase
       .from("issues")
       .select(
-        "id, status, priority, building_id, category_id, sla_due_at, resolved_at, closure_type, created_at, buildings(name), issue_categories(name)"
+        "id, reporter_id, status, priority, building_id, category_id, sla_due_at, resolved_at, closure_type, created_at, buildings(name), issue_categories(name)"
       )
       .eq("campus_id", session.campus.id)
       .order("created_at", { ascending: false })
@@ -62,14 +67,33 @@ async function AnalyticsContent() {
     };
   });
 
+  const myRows = (rawIssues ?? []).filter(
+    (r) => (r as unknown as { reporter_id?: string }).reporter_id === session.user.id
+  );
+  const myResolved = myRows.filter((r) =>
+    ["RESOLVED_AWAITING_VERIFICATION", "CLOSED"].includes(String(r.status))
+  ).length;
+
   return (
-    <AnalyticsClient
-      campusName={session.campus.name}
-      issues={mapped}
-      buildings={(buildings ?? []) as Building[]}
-      categories={(categories ?? []) as IssueCategory[]}
-      generatedAtIso={new Date().toISOString()}
-    />
+    <div className="space-y-4">
+      {session.role !== "ADMINISTRATOR" && (
+        <div className="rounded-xl border border-border bg-card px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="text-muted-foreground">
+            <strong className="text-foreground">Your Personal Reporting Summary:</strong>{" "}
+            {myRows.length} submitted report(s) · {myResolved} resolved/verified · Charts below
+            reflect privacy-safe authorized campus aggregates.
+          </span>
+          <span className="font-mono text-emerald-500">{session.campus.name}</span>
+        </div>
+      )}
+      <AnalyticsClient
+        campusName={session.campus.name}
+        issues={mapped}
+        buildings={(buildings ?? []) as Building[]}
+        categories={(categories ?? []) as IssueCategory[]}
+        generatedAtIso={new Date().toISOString()}
+      />
+    </div>
   );
 }
 

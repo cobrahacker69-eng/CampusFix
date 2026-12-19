@@ -34,3 +34,9 @@
   - Portfolio documentation & screenshots: captured 10 clean production screenshots in `docs/screenshots/`, rewrote `README.md`, and created `PHASE_12_RELEASE_REPORT.md`.
   - Final checks: `npm run lint` (0 errors), `npm run typecheck` (0 errors), `npm run test:run` (10 files, 35 tests passed), `npm run build` (42 routes compiled), `npm run test:e2e` (8/8 Playwright tests passed).
   - **Migration `0009` & Controlled Cleanup (2026-12-19)**: Applied `0009_fix_membership_delete_trigger.sql` on `CampusFix` (`nbluaeeyhpdcskyiuwps`), removed 95 orphaned `campus_memberships` rows (`0` dependencies), and verified `2` auth users / `2` profiles / `3` memberships / `0` orphans plus live unauthorized deletion, cross-campus isolation, authorized deletion, and `auth.users` cascade cleanup tests.
+- **Phase 17 — Production Recovery & Complete UX Refinement (2026-12-19)**:
+  - Applied migration `0010_fix_signup_campus_selection.sql` defaulting public signups to `msrit-bengaluru`, setting `user_preferences.active_campus_id`, and enforcing `STUDENT` role.
+  - Added 4-role authentication experience (`Student`, `Administrator`, `Technician`, `Faculty`), campus selector, role-mismatch guidance, and admin campus membership correction (`POST /api/admin/staff`).
+  - Removed CARTO `API KEY REQUIRED` map tiles; switched to authorized OpenStreetMap tiles with CSS dark-mode styling, `tileerror` fallback, and fictional campus schematic for Northbridge.
+  - Built complete Student Workspace (added `/announcements` notice board + `STUDENT` access to `/intelligence` and `/analytics`).
+  - Verified with `lint`, `typecheck`, `test:run` (37 tests), `build` (44 routes), `test:e2e` (8/8), and live/visual Phase 17 Playwright checks.

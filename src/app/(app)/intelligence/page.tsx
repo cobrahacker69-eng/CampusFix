@@ -19,7 +19,12 @@ import { Skeleton } from "@/components/ui/primitives";
 import type { IssuePriority, IssueStatus } from "@/types/domain";
 
 async function IntelligenceContent() {
-  const session = await requireSessionContext(["FACULTY", "TECHNICIAN", "ADMINISTRATOR"]);
+  const session = await requireSessionContext([
+    "STUDENT",
+    "FACULTY",
+    "TECHNICIAN",
+    "ADMINISTRATOR",
+  ]);
   const supabase = await createSupabaseServerClient();
   if (!supabase) return <p className="text-sm text-muted-foreground">Supabase not configured.</p>;
 
@@ -223,7 +228,7 @@ async function IntelligenceContent() {
       preventiveLogs={(preventiveLogs ?? []) as unknown as PreventiveLogRow[]}
       assets={(assets ?? []) as Array<{ id: string; asset_tag: string; name: string }>}
       locations={(locations ?? []) as Array<{ id: string; room_code: string; name: string }>}
-      technicians={technicians}
+      technicians={session.role === "ADMINISTRATOR" ? technicians : []}
       todayIst={todayIst}
     />
   );

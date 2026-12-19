@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth/session";
 
@@ -104,4 +105,111 @@ export async function PATCH(request: Request) {
   });
 
   return NextResponse.json({ membership: updated });
+}
+
+const assignMemberSchema = z.object({
+  email: z.string().trim().email("Enter a valid registered user email."),
+  role: z.enum(["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"]),
+  departmentId: z.string().uuid().nullable().optional(),
+  setAsActiveCampus: z.boolean().optional().default(true),
+});
+
+export async function POST(request: Request) {
+  const ctx = await getSessionContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (ctx.role !== "ADMINISTRATOR") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = assignMemberSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Provide a valid registered email and role." }, { status: 400 });
+  }
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) {
+    return NextResponse.json({ error: "Server admin credentials not configured" }, { status: 503 });
+  }
+
+  const admin = createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data: profile, error: profErr } = await admin
+    .from("profiles")
+    .select("id, full_name, email, enrollment_or_employee_id, academic_department, academic_year")
+    .ilike("email", parsed.data.email)
+    .maybeSingle();
+
+  if (profErr || !profile) {
+    return NextResponse.json(
+      { error: "No registered account found with that email address." },
+      { status: 404 }
+    );
+  }
+
+  const { data: upserted, error: upErr } = await admin
+    .from("campus_memberships")
+    .upsert(
+      {
+        campus_id: ctx.campus.id,
+        user_id: profile.id,
+        role: parsed.data.role,
+        department_id: parsed.data.departmentId ?? null,
+        is_active: true,
+        provisioned_by: ctx.user.id,
+        campus_identifier: profile.enrollment_or_employee_id,
+        campus_department: profile.academic_department,
+        campus_academic_year: profile.academic_year,
+      },
+      { onConflict: "campus_id,user_id" }
+    )
+    .select(
+      "id, user_id, role, is_active, department_id, specialization, availability_status"
+    )
+    .single();
+
+  if (upErr || !upserted) {
+    return NextResponse.json(
+      { error: upErr?.message ?? "Could not assign campus membership." },
+      { status: 400 }
+    );
+  }
+
+  if (parsed.data.setAsActiveCampus) {
+    await admin
+      .from("user_preferences")
+      .upsert({ user_id: profile.id, active_campus_id: ctx.campus.id }, { onConflict: "user_id" });
+  }
+
+  await admin.from("audit_logs").insert({
+    campus_id: ctx.campus.id,
+    actor_id: ctx.user.id,
+    action: "CAMPUS_MEMBERSHIP_PROVISIONED",
+    target_table: "campus_memberships",
+    target_id: upserted.id,
+    metadata: {
+      user_id: profile.id,
+      email: profile.email,
+      assigned_role: parsed.data.role,
+      set_active_campus: parsed.data.setAsActiveCampus,
+    },
+  });
+
+  return NextResponse.json(
+    {
+      membership: {
+        ...upserted,
+        profiles: {
+          full_name: profile.full_name,
+          email: profile.email,
+          enrollment_or_employee_id: profile.enrollment_or_employee_id,
+          academic_department: profile.academic_department,
+        },
+      },
+    },
+    { status: 201 }
+  );
 }

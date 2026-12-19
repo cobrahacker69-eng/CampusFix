@@ -96,6 +96,11 @@ body {
   outline-offset: 2px;
 }
 
+/* Authorized OpenStreetMap dark-theme rendering without third-party API-keyed tiles */
+.campusfix-dark-tiles .leaflet-tile-pane {
+  filter: brightness(0.78) invert(1) contrast(1.05) hue-rotate(195deg) saturate(0.75);
+}
+
 @media print {
   @page {
     margin: 14mm;

@@ -61,6 +61,8 @@ const INFO_LAYERS: Array<{
 
 export function CampusMapClient({
   campusName,
+  isFictionalCampus = false,
+  isAdmin = false,
   centerLat,
   centerLon,
   boundaryGeojson,
@@ -69,6 +71,8 @@ export function CampusMapClient({
   totalVerifiedCapacities = 0,
 }: {
   campusName: string;
+  isFictionalCampus?: boolean;
+  isAdmin?: boolean;
   centerLat: number;
   centerLon: number;
   boundaryGeojson?: { type: "Polygon"; coordinates: number[][][] } | null;
@@ -171,9 +175,8 @@ export function CampusMapClient({
               className="w-full sm:w-44 text-xs"
             >
               <option value="auto">Map Theme: Auto</option>
-              <option value="osm">OSM Standard</option>
-              <option value="light">Clean Light (CARTO)</option>
-              <option value="dark">Dark Atlas (CARTO)</option>
+              <option value="osm">OSM Standard (Light)</option>
+              <option value="dark">OSM Dark Mode</option>
             </Select>
           </div>
 
@@ -279,26 +282,76 @@ export function CampusMapClient({
             </div>
           </div>
 
-          <LeafletMapInner
-            centerLat={centerLat}
-            centerLon={centerLon}
-            boundaryGeojson={boundaryGeojson}
-            buildings={mappedBuildings}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            isDark={resolvedTheme === "dark"}
-            infoLayer={infoLayer}
-            baseLayer={baseLayer}
-            fitCampusTick={fitCampusTick}
-            resetViewTick={resetViewTick}
-            isFullscreen={isFullscreen}
-          />
+          {isFictionalCampus ? (
+            <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                <strong>Fictional Demonstration Campus Schematic:</strong> Northbridge Polytechnic
+                does not represent a real-world geographic location. Use the interactive building
+                schematic and directory below to explore all 5 operational layers.
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {filtered.map((b) => {
+                  const active = b.id === selected?.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setSelectedId(b.id)}
+                      className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                        active
+                          ? "border-emerald-500 bg-emerald-500/10"
+                          : "border-border bg-secondary/20 hover:border-emerald-500/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-emerald-500">
+                          {b.code}
+                        </span>
+                        <Badge variant={b.openIssues > 0 ? "warning" : "secondary"}>
+                          {b.openIssues} open
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-sm font-semibold">{b.name}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {b.building_type} · {b.registeredRooms} room(s) · {b.registeredAssetsCount} asset(s)
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <>
+              <LeafletMapInner
+                centerLat={centerLat}
+                centerLon={centerLon}
+                boundaryGeojson={boundaryGeojson}
+                buildings={mappedBuildings}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                isDark={resolvedTheme === "dark"}
+                infoLayer={infoLayer}
+                baseLayer={baseLayer}
+                fitCampusTick={fitCampusTick}
+                resetViewTick={resetViewTick}
+                isFullscreen={isFullscreen}
+              />
 
-          <p className="text-[11px] text-muted-foreground">
-            Provenance policy: Only buildings with verified OpenStreetMap coordinates are plotted as
-            markers ({mappedBuildings.length} mapped). Directory-only buildings ({unmappedBuildings.length})
-            are listed in the explorer without invented coordinates.
-          </p>
+              <p className="text-[11px] text-muted-foreground">
+                Provenance policy: Only buildings with verified OpenStreetMap coordinates are plotted as
+                markers ({mappedBuildings.length} mapped). Directory-only buildings ({unmappedBuildings.length})
+                are listed in the explorer without invented coordinates.
+                {isAdmin && unmappedBuildings.length > 0 && (
+                  <>
+                    {" "}
+                    <Link href="/admin/locations" className="text-emerald-500 hover:underline">
+                      Verify missing coordinates in Infrastructure →
+                    </Link>
+                  </>
+                )}
+              </p>
+            </>
+          )}
 
           {selected && (
             <Card>

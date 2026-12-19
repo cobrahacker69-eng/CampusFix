@@ -6,7 +6,7 @@ import "leaflet/dist/leaflet.css";
 import type { Building } from "@/types/domain";
 
 export type MapInfoLayer = "directory" | "maintenance" | "facilities" | "equipment" | "hotspots";
-export type MapBaseLayer = "auto" | "osm" | "light" | "dark";
+export type MapBaseLayer = "auto" | "osm" | "dark";
 
 export interface MapRoomSummary {
   id: string;
@@ -56,25 +56,12 @@ const FACILITY_COLORS: Record<string, string> = {
 };
 
 function getTileConfig(baseLayer: MapBaseLayer, isDark: boolean) {
-  const effective = baseLayer === "auto" ? (isDark ? "dark" : "osm") : baseLayer;
-  if (effective === "dark") {
-    return {
-      url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    };
-  }
-  if (effective === "light") {
-    return {
-      url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    };
-  }
+  const useDarkTiles = baseLayer === "dark" || (baseLayer === "auto" && isDark);
   return {
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    useDarkTiles,
   };
 }
 
@@ -110,6 +97,7 @@ export function LeafletMapInner({
   const tileRef = React.useRef<L.TileLayer | null>(null);
   const layerGroupRef = React.useRef<L.LayerGroup | null>(null);
   const boundaryRef = React.useRef<L.Polygon | null>(null);
+  const [tileUnavailable, setTileUnavailable] = React.useState(false);
 
   // Initialize Leaflet map once
   React.useEffect(() => {
@@ -124,10 +112,19 @@ export function LeafletMapInner({
     });
 
     const tileCfg = getTileConfig(baseLayer, isDark);
+    let errCount = 0;
     const tile = L.tileLayer(tileCfg.url, {
       attribution: tileCfg.attribution,
       maxZoom: 19,
-    }).addTo(map);
+    });
+    tile.on("tileerror", () => {
+      errCount += 1;
+      if (errCount >= 4) setTileUnavailable(true);
+    });
+    tile.on("tileload", () => {
+      setTileUnavailable(false);
+    });
+    tile.addTo(map);
     tileRef.current = tile;
 
     if (boundaryGeojson?.coordinates?.[0]?.length) {
@@ -166,10 +163,20 @@ export function LeafletMapInner({
       map.removeLayer(tileRef.current);
     }
     const tileCfg = getTileConfig(baseLayer, isDark);
-    tileRef.current = L.tileLayer(tileCfg.url, {
+    let errCount = 0;
+    const nextTile = L.tileLayer(tileCfg.url, {
       attribution: tileCfg.attribution,
       maxZoom: 19,
-    }).addTo(map);
+    });
+    nextTile.on("tileerror", () => {
+      errCount += 1;
+      if (errCount >= 4) setTileUnavailable(true);
+    });
+    nextTile.on("tileload", () => {
+      setTileUnavailable(false);
+    });
+    nextTile.addTo(map);
+    tileRef.current = nextTile;
   }, [baseLayer, isDark]);
 
   // Fit to campus boundary
@@ -275,13 +282,26 @@ export function LeafletMapInner({
     }
   }, [buildings, selectedId, onSelect, infoLayer]);
 
+  const useDarkTiles = baseLayer === "dark" || (baseLayer === "auto" && isDark);
+
   return (
-    <div
-      ref={containerRef}
-      className={`w-full rounded-xl border border-border z-10 ${
-        isFullscreen ? "h-[78vh]" : "h-[450px]"
-      }`}
-      aria-label="Interactive OpenStreetMap campus map"
-    />
+    <div className="space-y-2">
+      {tileUnavailable && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+        >
+          OpenStreetMap tiles are temporarily unreachable from the tile server. Use the Campus
+          Building Directory to inspect rooms and submit reports.
+        </div>
+      )}
+      <div
+        ref={containerRef}
+        className={`w-full rounded-xl border border-border z-10 ${
+          useDarkTiles ? "campusfix-dark-tiles" : ""
+        } ${isFullscreen ? "h-[78vh]" : "h-[450px]"}`}
+        aria-label="Interactive OpenStreetMap campus map"
+      />
+    </div>
   );
 }

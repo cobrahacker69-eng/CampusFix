@@ -38,6 +38,9 @@ export function StaffAdminClient({
   const [roleFilter, setRoleFilter] = React.useState<string>("ALL");
   const [deptFilter, setDeptFilter] = React.useState<string>("");
   const [search, setSearch] = React.useState("");
+  const [assignEmail, setAssignEmail] = React.useState("");
+  const [assignRole, setAssignRole] = React.useState<UserRole>("STUDENT");
+  const [assigning, setAssigning] = React.useState(false);
 
   const filteredMembers = React.useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -112,6 +115,38 @@ export function StaffAdminClient({
     }
   };
 
+  const handleProvisionMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignEmail.trim()) return;
+    setAssigning(true);
+    try {
+      const res = await fetch("/api/admin/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: assignEmail.trim(),
+          role: assignRole,
+          setAsActiveCampus: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed to assign campus membership.");
+        return;
+      }
+      setMembers((prev) => {
+        const exists = prev.some((m) => m.id === data.membership.id);
+        return exists
+          ? prev.map((m) => (m.id === data.membership.id ? data.membership : m))
+          : [...prev, data.membership];
+      });
+      setAssignEmail("");
+      toast.success("Campus membership provisioned and active campus updated.");
+    } finally {
+      setAssigning(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -121,6 +156,42 @@ export function StaffAdminClient({
           Technicians, and additional Administrators here.
         </p>
       </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Provision or Correct Campus Membership</CardTitle>
+          <CardDescription>
+            Add an existing registered account to this campus (or correct a misassigned signup)
+            and assign their authorized role without affecting historical issue ownership.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleProvisionMember} className="flex flex-col gap-2.5 sm:flex-row">
+            <Input
+              type="email"
+              value={assignEmail}
+              onChange={(e) => setAssignEmail(e.target.value)}
+              placeholder="Registered user email (e.g., student@msrit.edu)"
+              className="flex-1"
+              required
+            />
+            <Select
+              value={assignRole}
+              onChange={(e) => setAssignRole(e.target.value as UserRole)}
+              aria-label="Role for provisioned member"
+              className="sm:w-44"
+            >
+              <option value="STUDENT">Student</option>
+              <option value="FACULTY">Faculty</option>
+              <option value="TECHNICIAN">Technician</option>
+              <option value="ADMINISTRATOR">Administrator</option>
+            </Select>
+            <Button type="submit" disabled={assigning}>
+              {assigning ? "Provisioning…" : "Assign to Campus"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

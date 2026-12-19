@@ -17,7 +17,11 @@ export const signUpSchema = z
       .string()
       .trim()
       .min(2, "Select or enter your institution.")
-      .max(120),
+      .max(120)
+      .default("Ramaiah Institute of Technology (MSRIT Prototype)"),
+    campusSlug: z
+      .enum(["msrit-bengaluru", "northbridge-polytechnic"])
+      .default("msrit-bengaluru"),
     enrollmentOrEmployeeId: z
       .string()
       .trim()

@@ -144,6 +144,8 @@ async function CampusMapContent() {
   return (
     <CampusMapClient
       campusName={session.campus.name}
+      isFictionalCampus={session.campus.slug === "northbridge-polytechnic"}
+      isAdmin={session.role === "ADMINISTRATOR"}
       centerLat={Number(session.campus.latitude ?? 13.030912)}
       centerLon={Number(session.campus.longitude ?? 77.565058)}
       boundaryGeojson={session.campus.boundary_geojson ?? null}

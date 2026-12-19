@@ -8,23 +8,26 @@ import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
-  Building2,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
   Clock,
   FileCheck2,
+  GraduationCap,
   Layers,
   Lock,
   QrCode,
   Shield,
+  ShieldCheck,
   Sparkles,
   Users,
   Wrench,
 } from "lucide-react";
 import { CampusFixLogo } from "@/components/brand/campusfix-logo";
-import { AuthPanel } from "@/components/auth/auth-panel";
+import { AuthPanel, ROLE_PORTALS } from "@/components/auth/auth-panel";
 import { Badge } from "@/components/ui/badge";
+import type { UserRole } from "@/types/domain";
 
 const PROBLEMS = [
   {
@@ -99,41 +102,12 @@ const FEATURES = [
   },
 ];
 
-const ROLE_BENEFITS = [
-  {
-    role: "Students & Faculty",
-    icon: Users,
-    accent: "text-emerald-400",
-    points: [
-      "Submit maintenance tickets in seconds via room or asset QR codes",
-      "Confirm existing active issues instead of rewriting duplicate complaints",
-      "Verify completed repairs with photographic evidence or reopen with a reason",
-      "Privacy-safe shared issue browsing without exposing hostel room details",
-    ],
-  },
-  {
-    role: "Maintenance Technicians",
-    icon: Wrench,
-    accent: "text-teal-400",
-    points: [
-      "Focused queue of assigned work orders with SLA deadlines and asset history",
-      "Accept tasks, log diagnostic notes, and upload completion evidence securely",
-      "Clear separation between active repairs, overdue items, and verified completions",
-      "Track personal repair history without administrative guesswork",
-    ],
-  },
-  {
-    role: "Campus Administrators",
-    icon: Building2,
-    accent: "text-sky-400",
-    points: [
-      "Campus-isolated oversight across buildings, floors, rooms, and critical assets",
-      "Override automated priorities with mandatory audit-logged justifications",
-      "Spot recurring asset failures and building hotspots from real ticket data",
-      "Manage staff roles, announcements, and maintenance SLA rules securely",
-    ],
-  },
-];
+function PortalRoleIcon({ role, className }: { role: UserRole; className?: string }) {
+  if (role === "ADMINISTRATOR") return <ShieldCheck className={className} />;
+  if (role === "TECHNICIAN") return <Wrench className={className} />;
+  if (role === "FACULTY") return <BookOpen className={className} />;
+  return <GraduationCap className={className} />;
+}
 
 const FAQS = [
   {
@@ -156,6 +130,15 @@ const FAQS = [
 
 export function WelcomeExperience() {
   const [openFaq, setOpenFaq] = React.useState<number | null>(0);
+  const [selectedRole, setSelectedRole] = React.useState<UserRole>("STUDENT");
+
+  const selectRoleAndFocus = (role: UserRole) => {
+    setSelectedRole(role);
+    const el = document.getElementById("auth-portal-card");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#070d19] text-slate-100">
@@ -284,7 +267,7 @@ export function WelcomeExperience() {
               transition={{ duration: 0.45, delay: 0.05 }}
               className="lg:col-span-5"
             >
-              <AuthPanel />
+              <AuthPanel selectedRole={selectedRole} onRoleChange={setSelectedRole} />
             </motion.div>
           </div>
         </section>
@@ -396,26 +379,58 @@ export function WelcomeExperience() {
               </h2>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
-              {ROLE_BENEFITS.map((group) => {
-                const Icon = group.icon;
+            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {ROLE_PORTALS.map((portal) => {
+                const isSelected = portal.role === selectedRole;
                 return (
                   <div
-                    key={group.role}
-                    className="flex flex-col rounded-xl border border-slate-800 bg-slate-900/60 p-6"
+                    key={portal.role}
+                    className={`flex flex-col justify-between rounded-xl border p-5 transition-colors ${
+                      isSelected
+                        ? "border-emerald-500/60 bg-slate-900/90 shadow-lg shadow-emerald-950/30"
+                        : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
+                    }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <Icon className={`h-5 w-5 ${group.accent}`} />
-                      <h3 className="text-lg font-semibold text-white">{group.role}</h3>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <PortalRoleIcon
+                            role={portal.role}
+                            className={`h-5 w-5 ${portal.accentClass}`}
+                          />
+                          <h3 className="text-base font-semibold text-white">{portal.title}</h3>
+                        </div>
+                        {portal.publicSignup ? (
+                          <Badge variant="default">Public Signup</Badge>
+                        ) : (
+                          <Badge variant="outline">Admin Provisioned</Badge>
+                        )}
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                        {portal.shortDesc}
+                      </p>
+                      <ul className="mt-4 space-y-2 text-xs text-slate-300">
+                        {portal.features.map((point) => (
+                          <li key={point} className="flex items-start gap-2">
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                    <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
-                      {group.points.map((point) => (
-                        <li key={point} className="flex items-start gap-2">
-                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                          <span>{point}</span>
-                        </li>
-                      ))}
-                    </ul>
+
+                    <button
+                      type="button"
+                      onClick={() => selectRoleAndFocus(portal.role)}
+                      className={`mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                        isSelected
+                          ? "border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-500"
+                          : "border-slate-700 bg-slate-950/70 text-slate-200 hover:border-emerald-500/50 hover:text-white"
+                      }`}
+                    >
+                      <span>Sign in as {portal.title}</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 );
               })}
