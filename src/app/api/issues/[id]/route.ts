@@ -67,6 +67,14 @@ export async function GET(
   );
   const isStaff = isAdmin || isAssignedTech;
 
+  const visibleHistory = isStaff
+    ? (history ?? [])
+    : ((
+        await supabase.rpc("get_sanitized_issue_history", {
+          p_issue_id: id,
+        })
+      ).data ?? []);
+
   // Privacy check for restricted hostel issues
   if (issue.is_privacy_restricted && !isOwner && !isStaff) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -101,28 +109,6 @@ export async function GET(
   const visibleComments = isStaff
     ? (comments ?? [])
     : (comments ?? []).filter((c) => !c.is_internal);
-
-  const REPORTER_STATUS_NOTES: Record<string, string> = {
-    SUBMITTED: "Report submitted to campus maintenance.",
-    UNDER_REVIEW: "Report is under administrator review.",
-    ASSIGNED: "Assigned to a campus maintenance technician.",
-    IN_PROGRESS: "Repair work is in progress.",
-    RESOLVED_AWAITING_VERIFICATION:
-      "Repair completed and submitted for administrator verification.",
-    REOPENED: "Returned for additional repair work following administrator review.",
-  };
-
-  const visibleHistory = isStaff
-    ? (history ?? [])
-    : (history ?? []).map((entry) => {
-        const rec = entry as Record<string, unknown>;
-        const status = String(rec.new_status ?? "");
-        return {
-          ...rec,
-          reason: REPORTER_STATUS_NOTES[status] ?? rec.reason ?? null,
-          profiles: null,
-        };
-      });
 
   const reporterRepairSummary =
     issue.status === "REOPENED"

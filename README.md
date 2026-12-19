@@ -191,7 +191,7 @@ node scripts/validate-msrit-dataset.mjs
 ## 10. Deployment Guide (Vercel Hobby + Supabase)
 
 1. **Supabase Setup**:
-   - Ensure migrations `0001`–`0012` are applied on your Supabase project (`0012` enforces the Single-Administrator owner model, `TECHNICIAN`/`FACULTY` access-request restriction, and centralized issue verification/archival).
+   - Ensure migrations `0001`–`0013` are applied on your Supabase project (`0012` enforces the Single-Administrator owner model, `TECHNICIAN`/`FACULTY` access-request restriction, and centralized issue verification/archival; `0013` enforces RLS isolation on `work_orders`, `repair_evidence`, and `issue_status_history` with `get_sanitized_issue_history()`).
    - Multi-user concurrent sessions on the same machine should use separate browser profiles or incognito/private windows because `@supabase/ssr` authentication cookies are shared across tabs in a single browser profile.
    - In **Authentication → URL Configuration**, set **Site URL** to `https://<your-vercel-domain>` and add Redirect URLs:
      - `https://<your-vercel-domain>/auth/callback`
