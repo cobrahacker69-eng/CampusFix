@@ -23,5 +23,12 @@ export const preferencesUpdateSchema = z.object({
   notify_overdue: z.boolean(),
 });
 
+export const institutionalUpdateSchema = z.object({
+  campusIdentifier: z.string().trim().max(40).optional().or(z.literal("")),
+  campusDepartment: z.string().trim().max(80).optional().or(z.literal("")),
+  campusAcademicYear: z.string().trim().max(30).optional().or(z.literal("")),
+});
+
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 export type PreferencesUpdateInput = z.infer<typeof preferencesUpdateSchema>;
+export type InstitutionalUpdateInput = z.infer<typeof institutionalUpdateSchema>;

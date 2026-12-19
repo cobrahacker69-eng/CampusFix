@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/primitives";
 import type { Asset, Building, CampusLocation, IssueCategory } from "@/types/domain";
 
 interface NewIssuePageProps {
-  searchParams: Promise<{ locationId?: string; assetId?: string }>;
+  searchParams: Promise<{ locationId?: string; assetId?: string; buildingId?: string }>;
 }
 
 async function NewIssueContent({ searchParams }: NewIssuePageProps) {
@@ -55,6 +55,9 @@ async function NewIssueContent({ searchParams }: NewIssuePageProps) {
         </p>
       </div>
       <IssueReportForm
+        userId={session.user.id}
+        campusId={session.campus.id}
+        campusName={session.campus.name}
         buildings={(buildings ?? []) as Building[]}
         locations={(locations ?? []) as CampusLocation[]}
         assets={(assets ?? []) as Asset[]}
@@ -63,6 +66,7 @@ async function NewIssueContent({ searchParams }: NewIssuePageProps) {
         emergencyNote={session.campus.emergency_note}
         prefillLocationId={params.locationId ?? null}
         prefillAssetId={params.assetId ?? null}
+        prefillBuildingId={params.buildingId ?? null}
       />
     </div>
   );

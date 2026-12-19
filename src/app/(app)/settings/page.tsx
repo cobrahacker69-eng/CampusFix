@@ -11,21 +11,30 @@ async function SettingsContent() {
   let submittedCount = 0;
   let openCount = 0;
   let confirmedCount = 0;
+  let totalAccountSubmitted = 0;
+  let totalAccountOpen = 0;
 
   if (supabase) {
     const [{ data: issues }, { count: confCount }] = await Promise.all([
       supabase
         .from("issues")
-        .select("status")
+        .select("status, campus_id")
         .eq("reporter_id", session.user.id),
       supabase
         .from("issue_confirmations")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", session.user.id),
+        .eq("user_id", session.user.id)
+        .eq("campus_id", session.campus.id),
     ]);
     const list = issues ?? [];
-    submittedCount = list.length;
-    openCount = list.filter(
+    totalAccountSubmitted = list.length;
+    totalAccountOpen = list.filter(
+      (i) => !["CLOSED", "REJECTED", "DUPLICATE"].includes(i.status)
+    ).length;
+
+    const campusList = list.filter((i) => i.campus_id === session.campus.id);
+    submittedCount = campusList.length;
+    openCount = campusList.filter(
       (i) => !["CLOSED", "REJECTED", "DUPLICATE"].includes(i.status)
     ).length;
     confirmedCount = confCount ?? 0;
@@ -34,7 +43,13 @@ async function SettingsContent() {
   return (
     <SettingsClient
       session={session}
-      activitySummary={{ submittedCount, openCount, confirmedCount }}
+      activitySummary={{
+        submittedCount,
+        openCount,
+        confirmedCount,
+        totalAccountSubmitted,
+        totalAccountOpen,
+      }}
     />
   );
 }

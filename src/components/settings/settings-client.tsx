@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
+import { useCampusTheme, type ThemeChoice } from "@/lib/theme/use-campus-theme";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -30,14 +30,35 @@ export function SettingsClient({
   activitySummary,
 }: {
   session: SessionContext;
-  activitySummary: { submittedCount: number; confirmedCount: number; openCount: number };
+  activitySummary: {
+    submittedCount: number;
+    confirmedCount: number;
+    openCount: number;
+    totalAccountSubmitted?: number;
+    totalAccountOpen?: number;
+  };
 }) {
   const router = useRouter();
-  const { setTheme } = useTheme();
+  const { theme: activeTheme, applyTheme } = useCampusTheme(
+    session.user.id,
+    session.preferences
+  );
   const [avatarUrl, setAvatarUrl] = React.useState<string | null>(session.avatarUrl);
   const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
   const [prefs, setPrefs] = React.useState<UserPreferences>(session.preferences);
   const [savingPrefs, setSavingPrefs] = React.useState(false);
+  const [sectionFilter, setSectionFilter] = React.useState<
+    "all" | "profile" | "institutional" | "security" | "appearance" | "notifications" | "privacy" | "sessions"
+  >("all");
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [campusIdCode, setCampusIdCode] = React.useState(
+    session.membership.campus_identifier ?? ""
+  );
+  const [campusDept, setCampusDept] = React.useState(session.membership.campus_department ?? "");
+  const [campusYear, setCampusYear] = React.useState(
+    session.membership.campus_academic_year ?? ""
+  );
+  const [savingInst, setSavingInst] = React.useState(false);
 
   const profileForm = useForm<ProfileUpdateInput>({
     resolver: zodResolver(profileUpdateSchema),
@@ -72,7 +93,6 @@ export function SettingsClient({
 
   const onSavePreferences = async (nextPrefs: UserPreferences) => {
     setPrefs(nextPrefs);
-    setTheme(nextPrefs.theme);
     setSavingPrefs(true);
     try {
       const res = await fetch("/api/profile", {
@@ -86,7 +106,6 @@ export function SettingsClient({
         return;
       }
       toast.success("Preferences saved.");
-      router.refresh();
     } finally {
       setSavingPrefs(false);
     }
@@ -135,13 +154,54 @@ export function SettingsClient({
       toast.error("Supabase is not configured.");
       return;
     }
+    if (!currentPassword.trim()) {
+      toast.error("Enter your current password to reauthenticate before changing password.");
+      return;
+    }
+    const { error: reauthErr } = await supabase.auth.signInWithPassword({
+      email: session.user.email,
+      password: currentPassword,
+    });
+    if (reauthErr) {
+      toast.error("Current password verification failed.");
+      return;
+    }
     const { error } = await supabase.auth.updateUser({ password: values.password });
     if (error) {
       toast.error(error.message);
       return;
     }
     toast.success("Password updated.");
+    setCurrentPassword("");
     passwordForm.reset();
+  };
+
+  const onSaveInstitutional = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingInst(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "institutional",
+          data: {
+            campusIdentifier: campusIdCode,
+            campusDepartment: campusDept,
+            campusAcademicYear: campusYear,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed saving campus institutional info.");
+        return;
+      }
+      toast.success(`Institutional details saved for ${session.campus.name}.`);
+      router.refresh();
+    } finally {
+      setSavingInst(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -158,12 +218,88 @@ export function SettingsClient({
           Manage your verified institutional profile, theme preferences, notification settings, and
           account security.
         </p>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {(
+            [
+              { key: "all", label: "All Sections" },
+              { key: "profile", label: "Profile" },
+              { key: "institutional", label: "Institutional" },
+              { key: "security", label: "Security" },
+              { key: "appearance", label: "Appearance" },
+              { key: "notifications", label: "Notifications" },
+              { key: "privacy", label: "Privacy & Data" },
+              { key: "sessions", label: "Sessions" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setSectionFilter(tab.key)}
+              className={`rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                sectionFilter === tab.key
+                  ? "border-emerald-500 bg-emerald-500/15 text-emerald-500"
+                  : "border-border text-muted-foreground hover:bg-secondary"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Profile + Avatar */}
         <div className="space-y-6 lg:col-span-7">
-          <Card>
+          <Card className={sectionFilter !== "all" && sectionFilter !== "institutional" ? "hidden" : ""}>
+            <CardHeader>
+              <CardTitle className="text-base">
+                Campus-Specific Institutional Details
+              </CardTitle>
+              <CardDescription>
+                Scoped strictly to <strong>{session.campus.name}</strong> (never overwrites other
+                campuses).
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={onSaveInstitutional} className="space-y-3 text-xs">
+                <div className="space-y-1">
+                  <Label htmlFor="campus-ident">Campus Enrollment / Employee ID</Label>
+                  <Input
+                    id="campus-ident"
+                    value={campusIdCode}
+                    onChange={(e) => setCampusIdCode(e.target.value)}
+                    placeholder="Not configured for this campus"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="campus-dept">Campus Department</Label>
+                    <Input
+                      id="campus-dept"
+                      value={campusDept}
+                      onChange={(e) => setCampusDept(e.target.value)}
+                      placeholder="e.g., AI & Data Science"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="campus-year">Academic Year</Label>
+                    <Input
+                      id="campus-year"
+                      value={campusYear}
+                      onChange={(e) => setCampusYear(e.target.value)}
+                      placeholder="Optional"
+                    />
+                  </div>
+                </div>
+                <Button type="submit" size="sm" disabled={savingInst}>
+                  <Save className="h-3.5 w-3.5" />
+                  {savingInst ? "Saving…" : "Save Campus Details"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card className={sectionFilter !== "all" && sectionFilter !== "profile" ? "hidden" : ""}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <User className="h-4 w-4 text-emerald-500" />
@@ -275,14 +411,13 @@ export function SettingsClient({
                 <Label htmlFor="pref-theme">Color Theme</Label>
                 <Select
                   id="pref-theme"
-                  value={prefs.theme}
-                  disabled={savingPrefs}
-                  onChange={(e) =>
-                    void onSavePreferences({
-                      ...prefs,
-                      theme: e.target.value as "light" | "dark" | "system",
-                    })
-                  }
+                  value={activeTheme}
+                  onChange={(e) => {
+                    const nextTheme = e.target.value as ThemeChoice;
+                    const updated = { ...prefs, theme: nextTheme };
+                    setPrefs(updated);
+                    applyTheme(nextTheme, updated);
+                  }}
                 >
                   <option value="dark">Dark Mode</option>
                   <option value="light">Light Mode</option>
@@ -357,17 +492,26 @@ export function SettingsClient({
               <div className="grid grid-cols-3 gap-2 pt-3 text-center">
                 <div className="rounded-lg bg-secondary/60 p-2.5">
                   <div className="text-base font-bold">{activitySummary.submittedCount}</div>
-                  <div className="text-[11px] text-muted-foreground">Reported</div>
+                  <div className="text-[11px] text-muted-foreground">Campus Reported</div>
                 </div>
                 <div className="rounded-lg bg-secondary/60 p-2.5">
                   <div className="text-base font-bold">{activitySummary.openCount}</div>
-                  <div className="text-[11px] text-muted-foreground">Active</div>
+                  <div className="text-[11px] text-muted-foreground">Campus Active</div>
                 </div>
                 <div className="rounded-lg bg-secondary/60 p-2.5">
                   <div className="text-base font-bold">{activitySummary.confirmedCount}</div>
                   <div className="text-[11px] text-muted-foreground">Confirmed</div>
                 </div>
               </div>
+              {activitySummary.totalAccountSubmitted !== undefined && (
+                <p className="text-[11px] text-muted-foreground">
+                  Account-wide across all campuses:{" "}
+                  <span className="font-medium text-foreground">
+                    {activitySummary.totalAccountSubmitted} reported
+                  </span>{" "}
+                  · {activitySummary.totalAccountOpen ?? 0} active
+                </p>
+              )}
 
               <p className="pt-2 text-[11px] text-muted-foreground">
                 Role and campus membership attributes are protected by PostgreSQL Row Level Security
@@ -388,6 +532,17 @@ export function SettingsClient({
                 onSubmit={passwordForm.handleSubmit(handlePasswordChange)}
                 className="space-y-3"
               >
+                <div className="space-y-1">
+                  <Label htmlFor="curr-pw">Current Password (Required)</Label>
+                  <Input
+                    id="curr-pw"
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Verify current password"
+                    required
+                  />
+                </div>
                 <div className="space-y-1">
                   <Label htmlFor="new-pw">New Password</Label>
                   <Input id="new-pw" type="password" {...passwordForm.register("password")} />

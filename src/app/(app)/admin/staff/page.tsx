@@ -9,17 +9,25 @@ async function StaffAdminContent() {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return <p className="text-sm text-muted-foreground">Supabase not configured.</p>;
 
-  const { data } = await supabase
-    .from("campus_memberships")
-    .select(
-      "id, user_id, role, is_active, profiles:user_id(full_name, email, enrollment_or_employee_id, academic_department)"
-    )
-    .eq("campus_id", session.campus.id)
-    .order("created_at", { ascending: true });
+  const [{ data }, { data: departments }] = await Promise.all([
+    supabase
+      .from("campus_memberships")
+      .select(
+        "id, user_id, role, is_active, department_id, specialization, availability_status, profiles:user_id!inner(full_name, email, enrollment_or_employee_id, academic_department)"
+      )
+      .eq("campus_id", session.campus.id)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("departments")
+      .select("id, code, name, kind")
+      .eq("campus_id", session.campus.id)
+      .order("name"),
+  ]);
 
   return (
     <StaffAdminClient
       initialMembers={(data ?? []) as unknown as MemberRow[]}
+      departments={(departments ?? []) as Array<{ id: string; code: string; name: string; kind: string }>}
       currentUserId={session.user.id}
     />
   );

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
+import { useCampusTheme } from "@/lib/theme/use-campus-theme";
 import {
   Activity,
   BarChart3,
@@ -15,6 +15,7 @@ import {
   FilePlus2,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Megaphone,
   Menu,
   Monitor,
@@ -39,8 +40,15 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   roles: UserRole[];
-  section: "workspace" | "operations" | "admin";
+  section: "overview" | "maintenance" | "admin" | "account";
 }
+
+const NAV_GROUPS: Array<{ key: NavItem["section"]; label: string }> = [
+  { key: "overview", label: "Overview" },
+  { key: "maintenance", label: "Campus Maintenance" },
+  { key: "admin", label: "Administration" },
+  { key: "account", label: "Account" },
+];
 
 const NAV_ITEMS: NavItem[] = [
   {
@@ -48,49 +56,56 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard",
     icon: LayoutDashboard,
     roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
-    section: "workspace",
+    section: "overview",
   },
   {
-    label: "Report Issue",
-    href: "/issues/new",
-    icon: FilePlus2,
+    label: "Campus Map",
+    href: "/map",
+    icon: MapPin,
     roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
-    section: "workspace",
-  },
-  {
-    label: "Campus Issues",
-    href: "/issues",
-    icon: ClipboardList,
-    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
-    section: "workspace",
+    section: "overview",
   },
   {
     label: "Notifications",
     href: "/notifications",
     icon: Bell,
     roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
-    section: "workspace",
+    section: "overview",
+  },
+  {
+    label: "Report Issue",
+    href: "/issues/new",
+    icon: FilePlus2,
+    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    section: "maintenance",
+  },
+  {
+    label: "Campus Issues",
+    href: "/issues",
+    icon: ClipboardList,
+    roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
+    section: "maintenance",
   },
   {
     label: "Work Orders",
     href: "/work-orders",
     icon: Wrench,
     roles: ["TECHNICIAN", "ADMINISTRATOR"],
-    section: "operations",
+    section: "maintenance",
   },
   {
     label: "Campus Intelligence",
     href: "/intelligence",
     icon: Activity,
     roles: ["FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
-    section: "operations",
+    section: "maintenance",
   },
   {
     label: "Analytics & Reports",
     href: "/analytics",
     icon: BarChart3,
     roles: ["ADMINISTRATOR", "FACULTY"],
-    section: "operations",
+    section: "maintenance",
   },
   {
     label: "Triage & Dispatch",
@@ -125,7 +140,7 @@ const NAV_ITEMS: NavItem[] = [
     href: "/settings",
     icon: Settings,
     roles: ["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"],
-    section: "workspace",
+    section: "account",
   },
 ];
 
@@ -138,10 +153,21 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
+  const { theme, cycleTheme } = useCampusTheme(session.user.id, session.preferences);
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const [searching, setSearching] = React.useState(false);
+  const [searchResults, setSearchResults] = React.useState<{
+    issues: Array<{ id: string; reference_code: string; title: string; status: string }>;
+    buildings: Array<{ id: string; code: string; name: string }>;
+    locations: Array<{ id: string; room_code: string; name: string; floor_label: string }>;
+    assets: Array<{ id: string; asset_tag: string; name: string }>;
+    workOrders?: Array<{ id: string; reference_code: string; title: string; status: string }>;
+  } | null>(null);
+  const [activeSearchIdx, setActiveSearchIdx] = React.useState(-1);
+  const searchRef = React.useRef<HTMLDivElement>(null);
   const mounted = React.useSyncExternalStore(
     () => () => {},
     () => true,
@@ -149,16 +175,57 @@ export function AppShell({
   );
 
   React.useEffect(() => {
-    if (session.preferences?.theme) {
-      setTheme(session.preferences.theme);
+    const onOutside = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, []);
+
+  React.useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      return;
     }
-  }, [session.preferences?.theme, setTheme]);
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+        if (res.ok) {
+          setSearchResults(await res.json());
+          setSearchOpen(true);
+        }
+      } finally {
+        setSearching(false);
+      }
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const permittedNav = NAV_ITEMS.filter((item) => item.roles.includes(session.role));
 
+  const flatSearchHrefs = React.useMemo(() => {
+    if (!searchResults) return [] as string[];
+    return [
+      ...searchResults.issues.map((i) => `/issues/${i.id}`),
+      ...(searchResults.workOrders ?? []).map(() => `/work-orders`),
+      ...searchResults.assets.map((a) => `/assets/${a.id}`),
+      ...searchResults.buildings.map((b) => `/issues?buildingId=${b.id}`),
+      ...searchResults.locations.map((l) => `/issues/new?locationId=${l.id}`),
+    ];
+  }, [searchResults]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    if (activeSearchIdx >= 0 && flatSearchHrefs[activeSearchIdx]) {
+      setSearchOpen(false);
+      router.push(flatSearchHrefs[activeSearchIdx]);
+      return;
+    }
     const q = searchQuery.trim();
+    setSearchOpen(false);
     router.push(q ? `/issues?q=${encodeURIComponent(q)}` : "/issues");
   };
 
@@ -168,17 +235,22 @@ export function AppShell({
     router.refresh();
   };
 
-  const cycleTheme = async () => {
-    const nextTheme = theme === "dark" ? "light" : theme === "light" ? "system" : "dark";
-    setTheme(nextTheme);
-    await fetch("/api/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: "preferences",
-        data: { ...session.preferences, theme: nextTheme },
-      }),
-    }).catch(() => undefined);
+  const [switchingCampus, setSwitchingCampus] = React.useState(false);
+
+  const handleSwitchCampus = async (campusId: string) => {
+    setSwitchingCampus(true);
+    try {
+      const res = await fetch("/api/campus/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campusId }),
+      });
+      if (res.ok) {
+        router.refresh();
+      }
+    } finally {
+      setSwitchingCampus(false);
+    }
   };
 
   const initials = session.profile.full_name
@@ -188,37 +260,70 @@ export function AppShell({
     .join("")
     .toUpperCase();
 
-  const breadcrumbs = pathname
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => segment.replace(/-/g, " "));
+  const SEGMENT_LABELS: Record<string, string> = {
+    dashboard: "Dashboard",
+    map: "Campus Map",
+    notifications: "Notifications",
+    issues: "Campus Issues",
+    new: "Report Issue",
+    "work-orders": "Work Orders",
+    intelligence: "Campus Intelligence",
+    analytics: "Analytics & Reports",
+    admin: "Administration",
+    locations: "Campus Infrastructure",
+    staff: "Staff & Roles",
+    announcements: "Announcements",
+    settings: "Settings & Profile",
+    assets: "Asset Details",
+  };
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const segments = pathname.split("/").filter(Boolean);
+  const breadcrumbs = segments.map((segment, idx) => {
+    if (UUID_RE.test(segment)) {
+      return segments[idx - 1] === "assets" ? "Asset Details" : "Case Details";
+    }
+    return SEGMENT_LABELS[segment] ?? segment.replace(/-/g, " ");
+  });
 
   const renderNavLinks = (isMobile = false) => (
-    <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3" aria-label="Primary navigation">
-      {permittedNav.map((item) => {
-        const Icon = item.icon;
-        const active =
-          pathname === item.href ||
-          (item.href !== "/dashboard" &&
-            item.href !== "/issues" &&
-            pathname.startsWith(item.href)) ||
-          (item.href === "/issues" && pathname === "/issues");
+    <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3" aria-label="Primary navigation">
+      {NAV_GROUPS.map((group) => {
+        const items = permittedNav.filter((item) => item.section === group.key);
+        if (items.length === 0) return null;
         return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={() => isMobile && setMobileOpen(false)}
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-              active
-                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+          <div key={group.key} className="space-y-1">
+            {(!collapsed || isMobile) && (
+              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {group.label}
+              </p>
             )}
-            title={collapsed && !isMobile ? item.label : undefined}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
-          </Link>
+            {items.map((item) => {
+              const Icon = item.icon;
+              const active =
+                pathname === item.href ||
+                (item.href !== "/dashboard" &&
+                  item.href !== "/issues" &&
+                  pathname.startsWith(item.href)) ||
+                (item.href === "/issues" && pathname === "/issues");
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => isMobile && setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    active
+                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  )}
+                  title={collapsed && !isMobile ? item.label : undefined}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+                </Link>
+              );
+            })}
+          </div>
         );
       })}
     </nav>
@@ -226,10 +331,10 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
+      {/* Desktop Sidebar (fixed height with independent scroll) */}
       <aside
         className={cn(
-          "no-print hidden border-r border-border bg-card md:flex md:flex-col md:transition-all",
+          "no-print hidden border-r border-border bg-card md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:transition-all",
           collapsed ? "w-16" : "w-64"
         )}
       >
@@ -251,9 +356,33 @@ export function AppShell({
 
         <div className="border-t border-border p-3">
           {!collapsed && (
-            <div className="mb-2 rounded-lg bg-secondary/70 p-2.5 text-xs">
-              <p className="truncate font-semibold text-foreground">{session.campus.name}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <div className="mb-2 space-y-2 rounded-lg bg-secondary/70 p-2.5 text-xs">
+              {session.memberships && session.memberships.length > 1 ? (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="campus-switcher"
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Active Campus
+                  </label>
+                  <select
+                    id="campus-switcher"
+                    value={session.campus.id}
+                    disabled={switchingCampus}
+                    onChange={(e) => void handleSwitchCampus(e.target.value)}
+                    className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground"
+                  >
+                    {session.memberships.map((m) => (
+                      <option key={m.campus_id} value={m.campus_id}>
+                        {m.campus.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <p className="truncate font-semibold text-foreground">{session.campus.name}</p>
+              )}
+              <p className="text-[11px] text-muted-foreground">
                 Role: <span className="font-medium text-emerald-500">{session.role}</span>
               </p>
             </div>
@@ -290,7 +419,30 @@ export function AppShell({
               </button>
             </div>
             {renderNavLinks(true)}
-            <div className="border-t border-border p-3">
+            <div className="border-t border-border p-3 space-y-2">
+              {session.memberships && session.memberships.length > 1 && (
+                <div className="rounded-lg bg-secondary/70 p-2 text-xs">
+                  <label
+                    htmlFor="mobile-campus-switcher"
+                    className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Active Campus
+                  </label>
+                  <select
+                    id="mobile-campus-switcher"
+                    value={session.campus.id}
+                    disabled={switchingCampus}
+                    onChange={(e) => void handleSwitchCampus(e.target.value)}
+                    className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground"
+                  >
+                    {session.memberships.map((m) => (
+                      <option key={m.campus_id} value={m.campus_id}>
+                        {m.campus.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -329,18 +481,165 @@ export function AppShell({
             </nav>
           </div>
 
-          <form onSubmit={handleSearch} className="hidden max-w-sm flex-1 sm:block">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search reference code, issue, or location…"
-                className="h-9 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          </form>
+          <div ref={searchRef} className="relative hidden max-w-sm flex-1 sm:block">
+            <form onSubmit={handleSearch}>
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onFocus={() => searchResults && setSearchOpen(true)}
+                  onKeyDown={(e) => {
+                    if (!searchOpen || flatSearchHrefs.length === 0) return;
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setActiveSearchIdx((i) => (i + 1) % flatSearchHrefs.length);
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setActiveSearchIdx((i) => (i <= 0 ? flatSearchHrefs.length - 1 : i - 1));
+                    } else if (e.key === "Escape") {
+                      setSearchOpen(false);
+                      setActiveSearchIdx(-1);
+                    }
+                  }}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSearchQuery(val);
+                    setActiveSearchIdx(-1);
+                    if (val.trim().length < 2) {
+                      setSearchResults(null);
+                      setSearching(false);
+                    }
+                  }}
+                  placeholder="Search CF-2026, issues, buildings, assets…"
+                  aria-label="Global campus search"
+                  className="h-9 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+            </form>
+
+            {searchOpen && searchQuery.trim().length >= 2 && (
+              <div className="absolute left-0 right-0 z-50 mt-1.5 max-h-80 overflow-y-auto rounded-xl border border-border bg-popover p-2 text-xs text-popover-foreground shadow-xl">
+                {searching ? (
+                  <p className="p-3 text-center text-muted-foreground">Searching…</p>
+                ) : !searchResults ||
+                  (searchResults.issues.length === 0 &&
+                    (searchResults.workOrders?.length ?? 0) === 0 &&
+                    searchResults.buildings.length === 0 &&
+                    searchResults.locations.length === 0 &&
+                    searchResults.assets.length === 0) ? (
+                  <p className="p-3 text-center text-muted-foreground">
+                    No matching campus records found.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {searchResults.issues.length > 0 && (
+                      <div>
+                        <p className="px-2 py-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                          Issues
+                        </p>
+                        {searchResults.issues.map((i, idx) => (
+                          <Link
+                            key={i.id}
+                            href={`/issues/${i.id}`}
+                            onClick={() => setSearchOpen(false)}
+                            className={cn(
+                              "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-secondary",
+                              activeSearchIdx === idx && "bg-secondary"
+                            )}
+                          >
+                            <span className="truncate font-medium">
+                              <span className="font-mono text-emerald-500">{i.reference_code}</span>{" "}
+                              · {i.title}
+                            </span>
+                            <Badge variant="secondary" className="text-[10px]">
+                              {i.status.replace(/_/g, " ")}
+                            </Badge>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                    {(searchResults.workOrders?.length ?? 0) > 0 && (
+                      <div>
+                        <p className="px-2 py-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                          Work Orders
+                        </p>
+                        {(searchResults.workOrders ?? []).map((w) => (
+                          <Link
+                            key={w.id}
+                            href="/work-orders"
+                            onClick={() => setSearchOpen(false)}
+                            className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-secondary"
+                          >
+                            <span className="truncate font-medium">
+                              <span className="font-mono text-emerald-500">{w.reference_code}</span>{" "}
+                              · {w.title}
+                            </span>
+                            <Badge variant="info" className="text-[10px]">
+                              {w.status.replace(/_/g, " ")}
+                            </Badge>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                    {searchResults.assets.length > 0 && (
+                      <div>
+                        <p className="px-2 py-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                          Assets
+                        </p>
+                        {searchResults.assets.map((a) => (
+                          <Link
+                            key={a.id}
+                            href={`/assets/${a.id}`}
+                            onClick={() => setSearchOpen(false)}
+                            className="block truncate rounded-md px-2 py-1.5 hover:bg-secondary"
+                          >
+                            <span className="font-mono text-emerald-500">{a.asset_tag}</span> ·{" "}
+                            {a.name}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                    {searchResults.buildings.length > 0 && (
+                      <div>
+                        <p className="px-2 py-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                          Buildings
+                        </p>
+                        {searchResults.buildings.map((b) => (
+                          <Link
+                            key={b.id}
+                            href={`/issues?buildingId=${b.id}`}
+                            onClick={() => setSearchOpen(false)}
+                            className="block truncate rounded-md px-2 py-1.5 hover:bg-secondary"
+                          >
+                            <span className="font-mono text-emerald-500">{b.code}</span> · {b.name}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                    {searchResults.locations.length > 0 && (
+                      <div>
+                        <p className="px-2 py-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                          Locations
+                        </p>
+                        {searchResults.locations.map((l) => (
+                          <Link
+                            key={l.id}
+                            href={`/issues/new?locationId=${l.id}`}
+                            onClick={() => setSearchOpen(false)}
+                            className="block truncate rounded-md px-2 py-1.5 hover:bg-secondary"
+                          >
+                            <span className="font-mono text-emerald-500">{l.room_code}</span> ·{" "}
+                            {l.name} ({l.floor_label})
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <button
@@ -359,7 +658,12 @@ export function AppShell({
               )}
             </button>
 
-            <NotificationBell userId={session.user.id} />
+            <NotificationBell
+              key={session.campus.id}
+              userId={session.user.id}
+              initialItems={session.initialNotifications}
+              initialUnreadCount={session.initialUnreadCount}
+            />
 
             <Link
               href="/settings"
@@ -389,7 +693,17 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          {session.campus.is_prototype && (
+            <div className="no-print mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 text-xs text-foreground">
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                {session.campus.prototype_notice ??
+                  "CampusFix — Independent campus maintenance prototype for Ramaiah Institute of Technology."}
+              </span>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -7,6 +7,9 @@ const updateMemberSchema = z.object({
   membershipId: z.string().uuid(),
   role: z.enum(["STUDENT", "FACULTY", "TECHNICIAN", "ADMINISTRATOR"]),
   isActive: z.boolean(),
+  specialization: z.string().max(120).nullable().optional(),
+  availabilityStatus: z.enum(["UNSPECIFIED", "AVAILABLE", "BUSY", "ON_LEAVE", "OFF_DUTY"]).optional(),
+  departmentId: z.string().uuid().nullable().optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -43,13 +46,43 @@ export async function PATCH(request: Request) {
     );
   }
 
+  // Prevent accidentally removing or demoting the last active campus administrator
+  const wasActiveAdmin = target.role === "ADMINISTRATOR" && target.is_active;
+  const remainsActiveAdmin = parsed.data.role === "ADMINISTRATOR" && parsed.data.isActive;
+  if (wasActiveAdmin && !remainsActiveAdmin) {
+    const { count: adminCount } = await supabase
+      .from("campus_memberships")
+      .select("id", { count: "exact", head: true })
+      .eq("campus_id", ctx.campus.id)
+      .eq("role", "ADMINISTRATOR")
+      .eq("is_active", true);
+
+    if ((adminCount ?? 0) <= 1) {
+      return NextResponse.json(
+        { error: "Cannot demote or deactivate the last active campus administrator." },
+        { status: 400 }
+      );
+    }
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    role: parsed.data.role,
+    is_active: parsed.data.isActive,
+    provisioned_by: ctx.user.id,
+  };
+  if (parsed.data.specialization !== undefined) {
+    updatePayload.specialization = parsed.data.specialization?.trim() || null;
+  }
+  if (parsed.data.availabilityStatus !== undefined) {
+    updatePayload.availability_status = parsed.data.availabilityStatus;
+  }
+  if (parsed.data.departmentId !== undefined) {
+    updatePayload.department_id = parsed.data.departmentId;
+  }
+
   const { data: updated, error } = await supabase
     .from("campus_memberships")
-    .update({
-      role: parsed.data.role,
-      is_active: parsed.data.isActive,
-      provisioned_by: ctx.user.id,
-    })
+    .update(updatePayload)
     .eq("id", parsed.data.membershipId)
     .select("*")
     .single();

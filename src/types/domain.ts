@@ -23,6 +23,8 @@ export type WorkOrderStatus =
 
 export type ClosureType = "VERIFIED_BY_REPORTER" | "ADMIN_CLOSED";
 
+export type TechnicianAvailability = "UNSPECIFIED" | "AVAILABLE" | "BUSY" | "ON_LEAVE" | "OFF_DUTY";
+
 export interface Campus {
   id: string;
   name: string;
@@ -30,6 +32,11 @@ export interface Campus {
   timezone: string;
   emergency_phone: string;
   emergency_note: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  boundary_geojson?: { type: "Polygon"; coordinates: number[][][] } | null;
+  is_prototype?: boolean;
+  prototype_notice?: string | null;
 }
 
 export interface Department {
@@ -61,17 +68,33 @@ export interface CampusMembership {
   role: UserRole;
   department_id: string | null;
   is_active: boolean;
+  specialization?: string | null;
+  availability_status?: TechnicianAvailability;
+  campus_identifier?: string | null;
+  campus_department?: string | null;
+  campus_academic_year?: string | null;
   campus?: Campus;
 }
 
 export interface UserPreferences {
   user_id: string;
   theme: "light" | "dark" | "system";
+  active_campus_id?: string | null;
   notify_status_changes: boolean;
   notify_comments: boolean;
   notify_assignments: boolean;
   notify_announcements: boolean;
   notify_overdue: boolean;
+}
+
+export interface NotificationSummary {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  link_url: string | null;
+  is_read: boolean;
+  created_at: string;
 }
 
 export interface SessionContext {
@@ -82,11 +105,21 @@ export interface SessionContext {
   };
   profile: Profile;
   membership: CampusMembership;
+  memberships: Array<CampusMembership & { campus: Campus }>;
   campus: Campus;
   role: UserRole;
   preferences: UserPreferences;
   avatarUrl: string | null;
+  initialNotifications: NotificationSummary[];
+  initialUnreadCount: number;
 }
+
+export type VerificationStatus =
+  | "VERIFIED_OFFICIAL"
+  | "HISTORICAL_PUBLISHED"
+  | "PUBLIC_MAP_DATA"
+  | "ADMIN_VERIFIED"
+  | "PENDING_VERIFICATION";
 
 export interface Building {
   id: string;
@@ -97,6 +130,12 @@ export interface Building {
   floor_count: number;
   map_x: number;
   map_y: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  osm_way_id?: number | null;
+  source_url?: string | null;
+  verification_status?: VerificationStatus;
+  notes?: string | null;
   is_active: boolean;
 }
 
@@ -108,9 +147,14 @@ export interface CampusLocation {
   room_code: string;
   name: string;
   location_type: string;
+  capacity?: number | null;
   is_private_residential: boolean;
   criticality: IssuePriority;
   qr_token: string;
+  source_url?: string | null;
+  source_date?: string | null;
+  verification_status?: VerificationStatus;
+  notes?: string | null;
   is_active: boolean;
 }
 

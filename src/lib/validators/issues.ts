@@ -13,9 +13,10 @@ export const createIssueSchema = z.object({
     .max(4000, "Description must be 4000 characters or fewer."),
   categoryId: z.string().uuid("Select a valid category."),
   buildingId: z.string().uuid("Select a valid building."),
-  locationId: z.string().uuid().optional().nullable(),
-  assetId: z.string().uuid().optional().nullable(),
+  locationId: z.string().uuid().optional().nullable().or(z.literal("")),
+  assetId: z.string().uuid().optional().nullable().or(z.literal("")),
   floorLabel: z.string().trim().min(1, "Enter the floor.").max(40),
+  unregisteredRoomCode: z.string().trim().max(40).optional().nullable(),
   customLocationNote: z.string().trim().max(160).optional().nullable(),
   userUrgency: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
   idempotencyKey: z.string().trim().min(8).max(80).optional(),
@@ -23,8 +24,8 @@ export const createIssueSchema = z.object({
 
 export const duplicateCheckSchema = z.object({
   buildingId: z.string().uuid(),
-  locationId: z.string().uuid().optional().nullable(),
-  assetId: z.string().uuid().optional().nullable(),
+  locationId: z.string().uuid().optional().nullable().or(z.literal("")),
+  assetId: z.string().uuid().optional().nullable().or(z.literal("")),
   categoryId: z.string().uuid(),
   title: z.string().trim().max(180),
   description: z.string().trim().max(4000).optional().default(""),

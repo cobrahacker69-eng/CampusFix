@@ -16,6 +16,7 @@ async function NotificationsContent() {
     .from("notifications")
     .select("*")
     .eq("user_id", session.user.id)
+    .eq("campus_id", session.campus.id)
     .order("created_at", { ascending: false })
     .limit(50);
 

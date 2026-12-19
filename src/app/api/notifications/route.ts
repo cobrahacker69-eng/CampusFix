@@ -7,7 +7,6 @@ export async function GET(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
@@ -19,14 +18,16 @@ export async function GET(request: Request) {
   const [{ data: notifications }, { count: unreadCount }] = await Promise.all([
     supabase
       .from("notifications")
-      .select("*")
+      .select("id, type, title, body, link_url, is_read, created_at")
       .eq("user_id", ctx.user.id)
+      .eq("campus_id", ctx.campus.id)
       .order("created_at", { ascending: false })
       .limit(limit),
     supabase
       .from("notifications")
       .select("id", { count: "exact", head: true })
       .eq("user_id", ctx.user.id)
+      .eq("campus_id", ctx.campus.id)
       .eq("is_read", false),
   ]);
 
@@ -41,7 +42,6 @@ export async function PATCH(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
@@ -55,6 +55,7 @@ export async function PATCH(request: Request) {
       .from("notifications")
       .update({ is_read: true, read_at: now })
       .eq("user_id", ctx.user.id)
+      .eq("campus_id", ctx.campus.id)
       .eq("is_read", false);
 
     if (error) {
@@ -68,7 +69,8 @@ export async function PATCH(request: Request) {
       .from("notifications")
       .update({ is_read: true, read_at: now })
       .eq("id", body.id)
-      .eq("user_id", ctx.user.id);
+      .eq("user_id", ctx.user.id)
+      .eq("campus_id", ctx.campus.id);
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });

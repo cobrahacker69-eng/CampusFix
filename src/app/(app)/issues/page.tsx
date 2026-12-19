@@ -6,7 +6,13 @@ import { Skeleton } from "@/components/ui/primitives";
 import type { Building, IssueCategory } from "@/types/domain";
 
 interface IssuesPageProps {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    status?: string;
+    priority?: string;
+    buildingId?: string;
+    scope?: string;
+  }>;
 }
 
 async function IssuesPageContent({ searchParams }: IssuesPageProps) {
@@ -36,6 +42,10 @@ async function IssuesPageContent({ searchParams }: IssuesPageProps) {
   return (
     <IssueDirectory
       initialQuery={params.q ?? ""}
+      initialStatus={params.status ?? ""}
+      initialPriority={params.priority ?? ""}
+      initialBuildingId={params.buildingId ?? ""}
+      initialScope={params.scope === "mine" ? "mine" : "all"}
       buildings={(buildings ?? []) as Building[]}
       categories={(categories ?? []) as IssueCategory[]}
     />

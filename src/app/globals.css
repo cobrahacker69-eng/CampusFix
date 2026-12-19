@@ -23,6 +23,8 @@
   --input: #cbd5e1;
   --ring: #10b981;
   --radius: 0.625rem;
+  --surface-elevated: #ffffff;
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04);
 }
 
 .dark {
@@ -45,6 +47,8 @@
   --border: #1e293b;
   --input: #1e293b;
   --ring: #14b8a6;
+  --surface-elevated: #111c33;
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.35);
 }
 
 @theme inline {
@@ -93,7 +97,14 @@ body {
 }
 
 @media print {
+  @page {
+    margin: 14mm;
+  }
   .no-print {
     display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
   }
 }

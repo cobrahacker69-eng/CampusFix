@@ -1,4 +1,6 @@
 import "server-only";
+import { cache } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -10,7 +12,11 @@ import type {
   UserRole,
 } from "@/types/domain";
 
-export async function getSessionContext(): Promise<SessionContext | null> {
+export const getSessionContext = cache(async (): Promise<SessionContext | null> => {
+  // Ensure Next.js 16 Cache Components treats authenticated session reads as request-time
+  // before Supabase GoTrueClient accesses Date.now() internally.
+  await connection();
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return null;
@@ -25,7 +31,11 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     return null;
   }
 
-  const [{ data: profile }, { data: memberships }, { data: prefs }] = await Promise.all([
+  const [
+    { data: profile },
+    { data: memberships },
+    { data: prefs },
+  ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase
       .from("campus_memberships")
@@ -40,18 +50,45 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     return null;
   }
 
-  const activeMembership = memberships[0] as CampusMembership & { campus: Campus };
-  if (!activeMembership.campus) {
+  const typedMemberships = memberships as Array<CampusMembership & { campus: Campus }>;
+  const preferredCampusId = (prefs as UserPreferences | null)?.active_campus_id;
+  const activeMembership =
+    (preferredCampusId
+      ? typedMemberships.find((m) => m.campus_id === preferredCampusId)
+      : undefined) ??
+    typedMemberships.find((m) => m.campus?.slug === "msrit-bengaluru") ??
+    typedMemberships[0];
+
+  if (!activeMembership?.campus) {
     return null;
   }
 
-  let avatarUrl: string | null = null;
-  if (profile.avatar_path) {
-    const { data: signed } = await supabase.storage
-      .from("profile-avatars")
-      .createSignedUrl(profile.avatar_path, 3600);
-    avatarUrl = signed?.signedUrl ?? null;
-  }
+  const [
+    { data: notifRows },
+    { count: unreadCount },
+    avatarResult,
+  ] = await Promise.all([
+    supabase
+      .from("notifications")
+      .select("id, type, title, body, link_url, is_read, created_at")
+      .eq("user_id", user.id)
+      .eq("campus_id", activeMembership.campus.id)
+      .order("created_at", { ascending: false })
+      .limit(8),
+    supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("campus_id", activeMembership.campus.id)
+      .eq("is_read", false),
+    profile.avatar_path
+      ? supabase.storage
+          .from("profile-avatars")
+          .createSignedUrl(profile.avatar_path, 3600)
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const avatarUrl: string | null = avatarResult?.data?.signedUrl ?? null;
 
   const defaultPrefs: UserPreferences = {
     user_id: user.id,
@@ -71,12 +108,15 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     },
     profile: profile as Profile,
     membership: activeMembership,
+    memberships: typedMemberships,
     campus: activeMembership.campus,
     role: activeMembership.role,
     preferences: (prefs as UserPreferences) ?? defaultPrefs,
     avatarUrl,
+    initialNotifications: (notifRows ?? []) as SessionContext["initialNotifications"],
+    initialUnreadCount: unreadCount ?? 0,
   };
-}
+});
 
 export async function requireSessionContext(
   allowedRoles?: UserRole[],

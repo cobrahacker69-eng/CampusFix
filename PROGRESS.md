@@ -1,42 +1,36 @@
-# CampusFix — Development Progress & Live Integration Audit
+# CampusFix — Development Progress Summary
 
 ## Status Overview
-- **Current Phase:** Phase 7 — Live Supabase Integration Verified
-- **Last Updated:** 2026-12-17
-- **Linked Supabase Project:** `CampusFix` (`nbluaeeyhpdcskyiuwps`, `eu-west-1`, PostgreSQL `17.12.0.009`)
-- **Git Branch:** `main` (dedicated repo at `C:\Users\erson\Desktop\CampusFix`)
+- **Current Phase:** Phase 11 Complete (Premium Product Polish, Advanced MSRIT Map, Complete Backend Integration & Final Acceptance)
+- **Branch:** `phase-11-product-polish`
+- **Linked Supabase Project:** `CampusFix` (`nbluaeeyhpdcskyiuwps`, `eu-west-1`, migrations `0001`–`0008` applied)
+- **Last Updated:** 2026-12-19
 
 ---
 
-## Live Supabase Verification Results (2026-12-17)
+## Phase 11 Stage Summary
+- **Phase 11.1 (State Recovery & Backend Audit):** Created `phase-11-product-polish` from `c7f5a41`, audited all production routes & queries in `PHASE_11_BACKEND_AUDIT.md`, verified zero hardcoded operational placeholders.
+- **Phase 11.2 (Design System, Shell, Search & Executive Dashboard):** Added elevation/print tokens in `src/app/globals.css`, extended `/api/search` with campus- and technician-scoped `workOrders` lookup, keyed `NotificationBell` by `session.campus.id` to prevent cross-campus stale state, added arrow/Escape keyboard search navigation, and added Preventive & Operations Department workload summaries to Admin Dashboard.
+- **Phase 11.3 (Advanced MSRIT Campus Map):** Added 5 selectable information layers (`Campus Directory`, `Maintenance Activity`, `Facilities`, `Equipment`, `Maintenance Hotspots`), OSM/CARTO base tile switcher (`Auto`, `OSM Standard`, `Clean Light`, `Dark Atlas`), room-code search (`AB807B`), verified floor badges, asset/issue counts, and room allocation labels without fabricating missing coordinates or capacities.
+- **Phase 11.4 (Infrastructure, Reporting, Issues & Work Orders):** Added date-range & sort + Reset Filters in Issue Directory (`/api/issues`), quick room filter & drag-and-drop photo zone in 3-step Report Issue, CSV Template download & pre-import preview in Campus Infrastructure, and search + status filter in Work Orders.
+- **Phase 11.5–11.6 (Analytics, Staff & Notifications):** Added Priority Distribution chart, priority filter & CSV export parity in Analytics; added Department filter & Incomplete Profile badge in Staff & Roles; added Today (IST) / Earlier date grouping and category badges in Notification Center.
+- **Phase 11.7 (Scheduled Execution & Unit Coverage):** Implemented `/api/cron/process-schedules` (`GET`/`POST`) with constant-time `CRON_SECRET` verification (`src/lib/security/cron-auth.ts`) + authenticated Admin fallback + `vercel.json` 15-minute cron schedule, plus `tests/unit/phase11-features.test.ts`.
+- **Phase 11.8 (Final Acceptance):**
+  - `npm run lint`: Passed (`0` errors, `0` warnings)
+  - `npm run typecheck`: Passed (`0` errors)
+  - `npm run test:run`: Passed (`10` files, `35` tests)
+  - `node scripts/validate-msrit-dataset.mjs`: Passed (`15` buildings, `4` mapped, `18` rooms, `10` capacities, `14` depts, `4` allocations, `15` categories)
+  - `npm run build`: Passed (`42` routes compiled)
+  - `npm run test:e2e`: Passed (`8/8` Desktop + Mobile Chrome)
+  - `node scripts/verify-live-supabase.mjs`: Passed (`9/9` RLS & trigger checks)
+  - `node scripts/verify-phase9-live.mjs`: Passed (`6.3ms` in-page theme DOM switch, `0` errors)
+  - `node scripts/verify-phase8-e2e.mjs`: Passed (Login -> Dashboard `1189ms`, Warm Nav Analytics `63ms`, `0` errors)
+  - Phase 11 Live Acceptance (`verify-phase11-live.mjs`): Passed (`401` unauth cron, `403` student cron, `200` admin cron, Login -> Dashboard `1142ms`, 5 map layers + `AB807B` room search, `0` console/page errors; 6 production screenshots captured).
 
-- **Remote Migrations Applied (`npx supabase db push --remote --yes`)**:
-  - `0001_extensions_and_types.sql`
-  - `0002_core_tables.sql`
-  - `0003_security_functions_and_triggers.sql`
-  - `0004_rls_policies.sql`
-  - `0005_storage_buckets_and_policies.sql`
-  - `0006_workflow_rpcs.sql`
-- **Fictional Demo Seed Applied (`supabase/seed.sql`)**:
-  - `1` campus (`Northbridge Polytechnic University (Demo Campus)`), `6` buildings, `8` locations, `6` assets, `11` issue categories.
-- **Database Security & Schema Verification**:
-  - `21 / 21` public tables with `rowsecurity = true`
-  - `84` RLS policies across `public`
-  - `3` private storage buckets (`issue-attachments`, `repair-evidence`, `profile-avatars`)
-  - `18` triggers and `14` verified security/workflow functions
-- **Live Functional Verification (`scripts/verify-live-supabase.mjs`)**:
-  - Real Supabase Auth user creation & `signInWithPassword`
-  - Automatic `profiles`, `user_preferences`, and `STUDENT`-only `campus_memberships` provisioning via `handle_new_auth_user()`
-  - RLS blocking `STUDENT` self-escalation to `ADMINISTRATOR` (0 rows updated)
-  - Profile update persistence across fresh sign-in
-  - Issue creation (`CF-2026-1002`), RLS blocking direct `SUBMITTED -> CLOSED` student update, DB trigger blocking invalid `SUBMITTED -> CLOSED` transition, and `find_duplicate_issues` RPC matching.
-  - Temporary verification user & issue cleaned up after test.
-
----
-
-## Local Quality Gates (Previously Verified)
-- `npm run lint` — Passed (0 errors, 0 warnings)
-- `npm run typecheck` — Passed (0 errors)
-- `npm run test:run` — Passed (7 files, 26 tests)
-- `npm run build` — Passed (36 routes compiled)
-- `npm run test:e2e` — Passed (8/8 Playwright tests across Desktop & Mobile Chrome)
+- **Phase 12 — Release Preparation & Portfolio Readiness (2026-12-19)**:
+  - Git & secret audit: verified `.env.local` is untracked/ignored and zero secrets/PII exist in tracked files or commit history.
+  - Vercel Hobby compatibility: updated `vercel.json` cron to daily (`0 2 * * *`), added optional free 30-min GitHub Actions scheduler (`.github/workflows/schedule-cron.yml`), and documented `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`, and Supabase Auth redirect URLs in `.env.example`.
+  - Operational workspace guard: added `profiles:user_id!inner(...)` filtering across staff, announcement, intelligence, assignment, and scheduler queries so orphaned `campus_memberships` rows never surface in the UI or affect notifications.
+  - Portfolio documentation & screenshots: captured 10 clean production screenshots in `docs/screenshots/`, rewrote `README.md`, and created `PHASE_12_RELEASE_REPORT.md`.
+  - Final checks: `npm run lint` (0 errors), `npm run typecheck` (0 errors), `npm run test:run` (10 files, 35 tests passed), `npm run build` (42 routes compiled), `npm run test:e2e` (8/8 Playwright tests passed).
+  - **Migration `0009` & Controlled Cleanup (2026-12-19)**: Applied `0009_fix_membership_delete_trigger.sql` on `CampusFix` (`nbluaeeyhpdcskyiuwps`), removed 95 orphaned `campus_memberships` rows (`0` dependencies), and verified `2` auth users / `2` profiles / `3` memberships / `0` orphans plus live unauthorized deletion, cross-campus isolation, authorized deletion, and `auth.users` cascade cleanup tests.

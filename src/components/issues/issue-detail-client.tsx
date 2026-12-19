@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Label, Select, Textarea } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { ISSUE_STATUS_META, PRIORITY_META } from "@/lib/issues/constants";
 import type { IssuePriority, IssueStatus, UserRole } from "@/types/domain";
 
@@ -97,6 +97,17 @@ interface IssueDetailPayload {
   };
 }
 
+export interface AssignableTechnician {
+  id: string;
+  full_name: string;
+  email: string;
+  specialization: string | null;
+  availability_status: string;
+  department_name: string | null;
+  active_count: number;
+  overdue_count: number;
+}
+
 export function IssueDetailClient({
   issueId,
   justCreated,
@@ -108,7 +119,7 @@ export function IssueDetailClient({
   justCreated: boolean;
   role: UserRole;
   emergencyPhone: string;
-  technicians: Array<{ id: string; full_name: string; email: string }>;
+  technicians: AssignableTechnician[];
 }) {
   const router = useRouter();
   const [data, setData] = React.useState<IssueDetailPayload | null>(null);
@@ -121,6 +132,7 @@ export function IssueDetailClient({
 
   // Modals
   const [assignModal, setAssignModal] = React.useState(false);
+  const [techSearch, setTechSearch] = React.useState("");
   const [selectedTechId, setSelectedTechId] = React.useState(technicians[0]?.id ?? "");
   const [assignNote, setAssignNote] = React.useState("");
 
@@ -721,28 +733,122 @@ export function IssueDetailClient({
       <Dialog
         open={assignModal}
         onOpenChange={setAssignModal}
-        title="Assign Work Order"
-        description="Assign an active campus technician to investigate and repair this issue."
+        title="Assign / Reassign Technician"
+        description="Only active technicians in this campus are eligible. Ranked by availability, specialization match, and active workload."
       >
         <form onSubmit={handleAssign} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="assign-tech">Technician</Label>
-            <Select
-              id="assign-tech"
-              value={selectedTechId}
-              onChange={(e) => setSelectedTechId(e.target.value)}
-            >
-              {technicians.length === 0 ? (
-                <option value="">No active technicians found</option>
-              ) : (
-                technicians.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.full_name} ({t.email})
-                  </option>
-                ))
-              )}
-            </Select>
-          </div>
+          {technicians.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground space-y-2">
+              <p>No active technicians are provisioned in this campus yet.</p>
+              <Link href="/admin/staff" className="text-emerald-500 font-medium hover:underline">
+                Provision technician in Staff &amp; Roles →
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="tech-search">Filter Technicians</Label>
+                <Input
+                  id="tech-search"
+                  value={techSearch}
+                  onChange={(e) => setTechSearch(e.target.value)}
+                  placeholder="Search by name, specialization, or department…"
+                />
+              </div>
+              <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                {[...technicians]
+                  .filter((t) => {
+                    const q = techSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return `${t.full_name} ${t.email} ${t.specialization ?? ""} ${t.department_name ?? ""}`
+                      .toLowerCase()
+                      .includes(q);
+                  })
+                  .sort((a, b) => {
+                    const availRank = (s: string) =>
+                      s === "AVAILABLE" ? 0 : s === "UNSPECIFIED" ? 1 : s === "BUSY" ? 2 : 3;
+                    const cat = (issue.issue_categories?.name ?? "").toLowerCase();
+                    const aMatch =
+                      a.specialization && cat && cat.includes(a.specialization.toLowerCase().split(" ")[0])
+                        ? 0
+                        : 1;
+                    const bMatch =
+                      b.specialization && cat && cat.includes(b.specialization.toLowerCase().split(" ")[0])
+                        ? 0
+                        : 1;
+                    return (
+                      availRank(a.availability_status) - availRank(b.availability_status) ||
+                      aMatch - bMatch ||
+                      a.overdue_count - b.overdue_count ||
+                      a.active_count - b.active_count
+                    );
+                  })
+                  .map((t, idx) => {
+                    const isSelected = selectedTechId === t.id;
+                    const isRecommended =
+                      idx === 0 &&
+                      t.availability_status !== "ON_LEAVE" &&
+                      t.availability_status !== "OFF_DUTY";
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedTechId(t.id)}
+                        className={`w-full rounded-lg border p-2.5 text-left text-xs transition-colors cursor-pointer ${
+                          isSelected
+                            ? "border-emerald-500 bg-emerald-500/10"
+                            : "border-border hover:bg-secondary/50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">{t.full_name}</span>
+                          <div className="flex items-center gap-1">
+                            {isRecommended && (
+                              <Badge variant="default" className="text-[10px]">
+                                Recommended
+                              </Badge>
+                            )}
+                            <Badge
+                              variant={
+                                t.availability_status === "AVAILABLE"
+                                  ? "default"
+                                  : t.availability_status === "BUSY"
+                                    ? "warning"
+                                    : "secondary"
+                              }
+                              className="text-[10px]"
+                            >
+                              {t.availability_status === "UNSPECIFIED"
+                                ? "Availability not set"
+                                : t.availability_status.replace(/_/g, " ")}
+                            </Badge>
+                          </div>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {t.specialization ?? "General specialization"} ·{" "}
+                          {t.department_name ?? "No dept"} · {t.active_count} active
+                          {t.overdue_count > 0 ? ` (${t.overdue_count} overdue)` : ""}
+                        </p>
+                      </button>
+                    );
+                  })}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="assign-tech">Selected Technician</Label>
+                <Select
+                  id="assign-tech"
+                  value={selectedTechId}
+                  onChange={(e) => setSelectedTechId(e.target.value)}
+                >
+                  {technicians.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.full_name} ({t.email})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="assign-note">Dispatch Instructions (Optional)</Label>
             <Textarea

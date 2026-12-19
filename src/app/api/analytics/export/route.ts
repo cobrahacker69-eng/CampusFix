@@ -15,6 +15,10 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const days = Number(searchParams.get("days") ?? 30);
+  const buildingId = searchParams.get("buildingId")?.trim() || "";
+  const categoryId = searchParams.get("categoryId")?.trim() || "";
+  const priority = searchParams.get("priority")?.trim() || "";
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   let query = supabase
     .from("issues")
@@ -28,6 +32,15 @@ export async function GET(request: Request) {
   if (Number.isFinite(days) && days > 0) {
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
     query = query.gte("created_at", cutoff);
+  }
+  if (UUID_RE.test(buildingId)) {
+    query = query.eq("building_id", buildingId);
+  }
+  if (UUID_RE.test(categoryId)) {
+    query = query.eq("category_id", categoryId);
+  }
+  if (["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(priority)) {
+    query = query.eq("priority", priority);
   }
 
   const { data, error } = await query;

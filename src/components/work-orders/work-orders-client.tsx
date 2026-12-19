@@ -16,17 +16,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Label, Textarea } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { PRIORITY_META, WORK_ORDER_STATUS_META } from "@/lib/issues/constants";
-import type { IssuePriority, WorkOrderStatus } from "@/types/domain";
+import type { IssuePriority, UserRole, WorkOrderStatus } from "@/types/domain";
 
 export interface WorkOrderRow {
   id: string;
   status: WorkOrderStatus;
+  technician_id?: string;
   repair_notes: string | null;
   created_at: string;
   accepted_at: string | null;
   completed_at: string | null;
+  profiles?: { full_name: string; email: string } | null;
   issues: {
     id: string;
     reference_code: string;
@@ -40,13 +42,21 @@ export interface WorkOrderRow {
   } | null;
 }
 
-export function WorkOrdersClient({ initialOrders }: { initialOrders: WorkOrderRow[] }) {
+export function WorkOrdersClient({
+  initialOrders,
+  role = "TECHNICIAN",
+}: {
+  initialOrders: WorkOrderRow[];
+  role?: UserRole;
+}) {
   const router = useRouter();
   const [orders, setOrders] = React.useState(initialOrders);
   const [completeModal, setCompleteModal] = React.useState<WorkOrderRow | null>(null);
   const [notes, setNotes] = React.useState("");
   const [evidenceFile, setEvidenceFile] = React.useState<File | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState("");
 
   const runAction = async (
     orderId: string,
@@ -99,17 +109,63 @@ export function WorkOrdersClient({ initialOrders }: { initialOrders: WorkOrderRo
   };
 
   const now = new Date();
-  const activeOrders = orders.filter((o) => !["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
-  const historyOrders = orders.filter((o) => ["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
+  const isAdmin = role === "ADMINISTRATOR";
+  const filteredOrders = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (statusFilter && o.status !== statusFilter) return false;
+      if (q) {
+        const hay = `${o.issues?.reference_code ?? ""} ${o.issues?.title ?? ""} ${o.issues?.buildings?.name ?? ""} ${o.profiles?.full_name ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, search, statusFilter]);
+  const activeOrders = filteredOrders.filter((o) => !["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
+  const historyOrders = filteredOrders.filter((o) => ["COMPLETED", "REASSIGNED", "DECLINED"].includes(o.status));
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Technician Work Orders</h1>
-        <p className="text-sm text-muted-foreground">
-          Accept assignments, track SLA deadlines, upload completion evidence, and submit repairs for
-          verification.
-        </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {isAdmin ? "Campus Work Orders Control" : "Technician Work Orders"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {isAdmin
+              ? "Monitor active technician assignments, unaccepted tasks, SLA deadlines, and completed repairs across the active campus."
+              : "Accept assignments, track SLA deadlines, upload completion evidence, and submit repairs for verification."}
+          </p>
+        </div>
+        {isAdmin && (
+          <Link
+            href="/admin/issues"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium hover:bg-secondary"
+          >
+            Open Triage &amp; Dispatch →
+          </Link>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search reference (CF-2026-), title, building, or technician…"
+          className="sm:col-span-2"
+        />
+        <Select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label="Filter work orders by status"
+        >
+          <option value="">All Work Order Statuses</option>
+          <option value="PENDING_ACCEPTANCE">Pending Acceptance</option>
+          <option value="ACCEPTED">Accepted</option>
+          <option value="IN_PROGRESS">In Progress</option>
+          <option value="COMPLETED">Completed</option>
+          <option value="REASSIGNED">Reassigned</option>
+        </Select>
       </div>
 
       <Card>
@@ -119,7 +175,9 @@ export function WorkOrdersClient({ initialOrders }: { initialOrders: WorkOrderRo
             Active Assignments ({activeOrders.length})
           </CardTitle>
           <CardDescription>
-            Only work orders assigned directly to you appear here.
+            {isAdmin
+              ? "All active technician work orders across the selected campus."
+              : "Only work orders assigned directly to you appear here."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">

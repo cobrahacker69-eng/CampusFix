@@ -38,6 +38,16 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+
+  if (protectedRoute && !hasAuthCookie) {
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("next", sanitizeNextPath(`${pathname}${search}`));
+    return NextResponse.redirect(loginUrl);
+  }
+
   let supabaseResponse = response;
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
@@ -55,17 +65,19 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Use local JWKS verification (getClaims) in Proxy to avoid a 400ms+ eu-west-1
+  // round-trip on every navigation and API call. Server Components/Actions still
+  // validate via getUser() when reading sensitive data.
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  const isAuthenticated = Boolean(claimsData?.claims?.sub) && !claimsError;
 
-  if (protectedRoute && !user) {
+  if (protectedRoute && !isAuthenticated) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", sanitizeNextPath(`${pathname}${search}`));
     return NextResponse.redirect(loginUrl);
   }
 
-  if (pathname === "/login" && user) {
+  if (pathname === "/login" && isAuthenticated) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

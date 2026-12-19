@@ -1,23 +1,27 @@
 "use client";
 
 import * as React from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import dynamic from "next/dynamic";
 import { Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/primitives";
 import { computeMedian } from "@/lib/intelligence/campus-health";
 import type { Building, IssueCategory, IssueStatus } from "@/types/domain";
+
+const AnalyticsCharts = dynamic(
+  () => import("@/components/analytics/analytics-charts").then((m) => m.AnalyticsCharts),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Skeleton className="h-80" />
+        <Skeleton className="h-80" />
+      </div>
+    ),
+  }
+);
 
 export interface AnalyticsIssueRow {
   id: string;
@@ -34,11 +38,13 @@ export interface AnalyticsIssueRow {
 }
 
 export function AnalyticsClient({
+  campusName = "CampusFix Workspace",
   issues,
   buildings,
   categories,
   generatedAtIso,
 }: {
+  campusName?: string;
   issues: AnalyticsIssueRow[];
   buildings: Building[];
   categories: IssueCategory[];
@@ -47,6 +53,7 @@ export function AnalyticsClient({
   const [days, setDays] = React.useState<string>("30");
   const [buildingId, setBuildingId] = React.useState<string>("");
   const [categoryId, setCategoryId] = React.useState<string>("");
+  const [priorityFilter, setPriorityFilter] = React.useState<string>("");
   const nowMs = React.useMemo(() => new Date(generatedAtIso).getTime(), [generatedAtIso]);
 
   const filtered = React.useMemo(() => {
@@ -57,9 +64,17 @@ export function AnalyticsClient({
       }
       if (buildingId && i.building_id !== buildingId) return false;
       if (categoryId && i.category_id !== categoryId) return false;
+      if (priorityFilter && i.priority !== priorityFilter) return false;
       return true;
     });
-  }, [issues, days, buildingId, categoryId, nowMs]);
+  }, [issues, days, buildingId, categoryId, priorityFilter, nowMs]);
+
+  const byPriority = React.useMemo(() => {
+    const order = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
+    const map = new Map<string, number>();
+    for (const i of filtered) map.set(i.priority, (map.get(i.priority) ?? 0) + 1);
+    return order.filter((p) => map.has(p)).map((name) => ({ name, count: map.get(name) ?? 0 }));
+  }, [filtered]);
 
   const byCategory = React.useMemo(() => {
     const map = new Map<string, number>();
@@ -83,9 +98,15 @@ export function AnalyticsClient({
   }, [filtered]);
 
   const dailyTrend = React.useMemo(() => {
+    const fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
     const map = new Map<string, number>();
     for (const i of filtered) {
-      const day = i.created_at.slice(0, 10);
+      const day = fmt.format(new Date(i.created_at));
       map.set(day, (map.get(day) ?? 0) + 1);
     }
     return Array.from(map.entries())
@@ -134,7 +155,11 @@ export function AnalyticsClient({
         </div>
         <div className="no-print flex flex-wrap gap-2">
           <a
-            href={`/api/analytics/export?days=${days === "all" ? 0 : days}`}
+            href={`/api/analytics/export?days=${days === "all" ? 0 : days}${
+              buildingId ? `&buildingId=${encodeURIComponent(buildingId)}` : ""
+            }${categoryId ? `&categoryId=${encodeURIComponent(categoryId)}` : ""}${
+              priorityFilter ? `&priority=${encodeURIComponent(priorityFilter)}` : ""
+            }`}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium hover:bg-secondary"
           >
             <Download className="h-3.5 w-3.5" />
@@ -142,18 +167,44 @@ export function AnalyticsClient({
           </a>
           <Button variant="outline" size="sm" onClick={() => window.print()}>
             <Printer className="h-3.5 w-3.5" />
-            Print Report
+            Print / Save PDF Report
           </Button>
         </div>
       </div>
 
+      {/* Print-Only Formatted PDF Report Header */}
+      <div className="hidden print:block border-b border-border pb-4 space-y-1">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">CampusFix — Maintenance Operations Report</h2>
+          <span className="text-xs">Prototype Report</span>
+        </div>
+        <p className="text-xs">
+          <strong>Campus:</strong> {campusName} · <strong>Window:</strong>{" "}
+          {days === "all" ? "All Recorded History" : `Last ${days} Day(s)`} ·{" "}
+          <strong>Generated (IST):</strong>{" "}
+          {new Date(generatedAtIso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+        </p>
+        <p className="text-[11px] text-muted-foreground">
+          Filters:{" "}
+          {buildingId
+            ? buildings.find((b) => b.id === buildingId)?.name ?? "Selected Building"
+            : "All Buildings"}{" "}
+          ·{" "}
+          {categoryId
+            ? categories.find((c) => c.id === categoryId)?.name ?? "Selected Category"
+            : "All Categories"}
+        </p>
+      </div>
+
       {/* Filters */}
       <Card className="no-print">
-        <CardContent className="grid grid-cols-1 gap-3 pt-5 sm:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-3 pt-5 sm:grid-cols-2 lg:grid-cols-4">
           <Select value={days} onChange={(e) => setDays(e.target.value)} aria-label="Date range">
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
+            <option value="1">Daily (Last 24 hours)</option>
+            <option value="7">Weekly (Last 7 days)</option>
+            <option value="30">Monthly (Last 30 days)</option>
+            <option value="90">Quarterly (Last 90 days)</option>
+            <option value="180">Semester (Last 180 days)</option>
             <option value="all">All recorded history</option>
           </Select>
           <Select
@@ -179,6 +230,17 @@ export function AnalyticsClient({
                 {c.name} — {c.subcategory}
               </option>
             ))}
+          </Select>
+          <Select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            aria-label="Filter priority"
+          >
+            <option value="">All Priorities</option>
+            <option value="CRITICAL">Critical</option>
+            <option value="HIGH">High</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="LOW">Low</option>
           </Select>
         </CardContent>
       </Card>
@@ -247,79 +309,62 @@ export function AnalyticsClient({
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Issues by Category</CardTitle>
-              <CardDescription>Distribution across facility &amp; IT domains</CardDescription>
-            </CardHeader>
-            <CardContent className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={byCategory}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="count" fill="#10b981" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Issues by Building</CardTitle>
-              <CardDescription>Reported maintenance volume per campus building</CardDescription>
-            </CardHeader>
-            <CardContent className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={byBuilding}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="count" fill="#14b8a6" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Issues by Lifecycle Status</CardTitle>
-              <CardDescription>Current state distribution</CardDescription>
-            </CardHeader>
-            <CardContent className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={byStatus}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="count" fill="#38bdf8" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Reporting Trend</CardTitle>
-              <CardDescription>Daily submitted reports in selected range</CardDescription>
-            </CardHeader>
-            <CardContent className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={dailyTrend}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="reports" stroke="#10b981" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-        </div>
+        <>
+          <AnalyticsCharts
+            byCategory={byCategory}
+            byBuilding={byBuilding}
+            byStatus={byStatus}
+            byPriority={byPriority}
+            dailyTrend={dailyTrend}
+          />
+          <div className="hidden print:block space-y-4 pt-4 text-xs">
+            <h3 className="font-bold text-sm">Breakdown Summary Tables</h3>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="font-semibold mb-1">By Category</p>
+                <table className="w-full border-collapse border border-border text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-1.5">Category</th>
+                      <th className="p-1.5 text-right">Count</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {byCategory.map((r) => (
+                      <tr key={r.name} className="border-b border-border/50">
+                        <td className="p-1.5">{r.name}</td>
+                        <td className="p-1.5 text-right font-mono">{r.count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div>
+                <p className="font-semibold mb-1">By Building</p>
+                <table className="w-full border-collapse border border-border text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-1.5">Building</th>
+                      <th className="p-1.5 text-right">Count</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {byBuilding.map((r) => (
+                      <tr key={r.name} className="border-b border-border/50">
+                        <td className="p-1.5">{r.name}</td>
+                        <td className="p-1.5 text-right font-mono">{r.count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p className="border-t border-border pt-2 text-[10px] text-muted-foreground">
+              Data Limitations: Metrics reflect live records stored in CampusFix for {campusName}.
+              Small sample sizes should not be interpreted as long-term reliability baselines.
+            </p>
+          </div>
+        </>
       )}
     </div>
   );

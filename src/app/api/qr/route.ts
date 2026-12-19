@@ -18,7 +18,14 @@ export async function GET(request: Request) {
   }
 
   const { appUrl } = getPublicEnv();
-  const targetUrl = `${appUrl.replace(/\/$/, "")}/report/qr/${token}`;
+  const requestedOrigin = searchParams.get("origin")?.trim();
+  const isLocalConfigured = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(appUrl);
+  const isSafeOrigin =
+    Boolean(requestedOrigin) &&
+    /^https?:\/\/[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(requestedOrigin!);
+  const baseOrigin =
+    isLocalConfigured && isSafeOrigin ? requestedOrigin! : appUrl.replace(/\/$/, "");
+  const targetUrl = `${baseOrigin}/report/qr/${token}`;
 
   if (format === "svg") {
     const svg = await QRCode.toString(targetUrl, {
